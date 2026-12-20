@@ -13,11 +13,15 @@ constexpr int ATTACKER_VALUE = 100;
 constexpr int CORNER_DIST_BONUS = 25;
 constexpr int KING_SURROUND_PENALTY = 140;
 constexpr int KING_DIRECT_CORNER_BONUS = 15000;
-constexpr int KING_OPEN_EDGE_BONUS = 3500;
+constexpr int KING_OPEN_EDGE_BONUS = 4500;
 constexpr int KING_FORK_BONUS = 25000;
-constexpr int ATTACKER_CORNER_GUARD_BONUS = 35;
-constexpr int ATTACKER_PRESSURE_BONUS = 6; // bonus for attackers closing in on the king
-constexpr int MOBILITY_BONUS = 2;          // small bonus per available orthogonal step
+constexpr int KING_DISCOVERED_CORNER_BONUS = 1200;
+constexpr int KING_DISCOVERED_EDGE_BONUS = 500;
+constexpr int ATTACKER_CORNER_GUARD_BONUS = 45;
+constexpr int UNGUARDED_CORNER_LANE_PENALTY = 160;
+constexpr int OPEN_CORNER_PENALTY = 200;
+constexpr int ATTACKER_PRESSURE_BONUS = 2; // kept modest so attackers don't desert corners
+constexpr int MOBILITY_BONUS = 2;
 } // namespace
 
 int Evaluator::evaluate(const Board& board) {
@@ -39,6 +43,7 @@ int Evaluator::evaluate(const Board& board) {
     int defenderMobility = 0;
     int size = board.size();
     int last = size - 1;
+    int half = size / 2;
     int totalCells = board.cells();
 
     Square kingSq = board.kingSquare();
@@ -52,7 +57,6 @@ int Evaluator::evaluate(const Board& board) {
         int r = board.row(sq);
         int c = board.col(sq);
 
-        // Quick mobility estimate (number of empty adjacent orthogonal squares)
         int mob = 0;
         for (int d = 0; d < 4; ++d) {
             int nr = r + DR[d];
@@ -66,13 +70,11 @@ int Evaluator::evaluate(const Board& board) {
             ++attackers;
             attackerMobility += mob;
 
-            // Theory bonus: attackers guarding the 2-step approach squares around corners
             bool nearCorner = ((r <= 2 || r >= last - 2) && (c <= 2 || c >= last - 2));
             if (nearCorner) {
                 score -= ATTACKER_CORNER_GUARD_BONUS;
             }
 
-            // Pressure bonus: pull attackers closer to the king instead of shuffling on the edge
             if (kingSq != INVALID_SQUARE) {
                 int distToKing = std::abs(r - kr) + std::abs(c - kc);
                 score -= (2 * last - distToKing) * ATTACKER_PRESSURE_BONUS;
@@ -86,11 +88,40 @@ int Evaluator::evaluate(const Board& board) {
     // 1. Material balance
     score += defenders * DEFENDER_VALUE - attackers * ATTACKER_VALUE;
 
-    // 2. Mobility balance (encourages active play and avoids sterile shuffling)
+    // 2. Mobility balance
     score += (defenderMobility - attackerMobility) * MOBILITY_BONUS;
 
+    // 3. Corner edge-lane guarding (discourage abandoning corner lanes for minor captures)
+    int laneLen = std::max(2, half - 1);
+    const int corners[4][4] = {
+        {0, 0, 1, 1},
+        {0, last, 1, -1},
+        {last, 0, -1, 1},
+        {last, last, -1, -1},
+    };
+    for (int i = 0; i < 4; ++i) {
+        int cr = corners[i][0];
+        int cc = corners[i][1];
+        int dr = corners[i][2];
+        int dc = corners[i][3];
+
+        bool horizGuarded = false;
+        bool vertGuarded = false;
+        for (int step = 1; step <= laneLen; ++step) {
+            if (board.at(board.toSquare(cr, cc + step * dc)) == Piece::Attacker) {
+                horizGuarded = true;
+            }
+            if (board.at(board.toSquare(cr + step * dr, cc)) == Piece::Attacker) {
+                vertGuarded = true;
+            }
+        }
+        if (!horizGuarded) score += UNGUARDED_CORNER_LANE_PENALTY;
+        if (!vertGuarded) score += UNGUARDED_CORNER_LANE_PENALTY;
+        if (!horizGuarded && !vertGuarded) score += OPEN_CORNER_PENALTY;
+    }
+
     if (kingSq != INVALID_SQUARE) {
-        // 3. Manhattan distance from the king to the nearest corner
+        // 4. Manhattan distance from the king to the nearest corner
         int d1 = kr + kc;
         int d2 = kr + (last - kc);
         int d3 = (last - kr) + kc;
@@ -98,7 +129,7 @@ int Evaluator::evaluate(const Board& board) {
         int minCornerDist = std::min({d1, d2, d3, d4});
         score += (2 * last - minCornerDist) * CORNER_DIST_BONUS;
 
-        // 4. King threat: count hostile adjacent squares
+        // 5. King threat: count hostile adjacent squares
         int adjacentHostiles = 0;
         for (int d = 0; d < 4; ++d) {
             int nr = kr + DR[d];
@@ -114,71 +145,106 @@ int Evaluator::evaluate(const Board& board) {
         }
         score -= adjacentHostiles * KING_SURROUND_PENALTY;
 
-        // 5. Escape threat detection (direct corner path + clear edge lines / forks)
-        auto isClearLine = [&](int r1, int c1, int r2, int c2) {
+        // 6. Escape threat detection (direct, edge forks, and 1-blocker discovered threats)
+        // Returns: 2 = completely clear, 1 = blocked by 1 friendly defender, 0 = blocked
+        auto edgeLineStatus = [&](int r1, int c1, int r2, int c2) -> int {
+            if (r1 == r2 && c1 == c2) return 0;
             int dr = (r2 > r1) ? 1 : (r2 < r1 ? -1 : 0);
             int dc = (c2 > c1) ? 1 : (c2 < c1 ? -1 : 0);
+            int friendly = 0;
             int r = r1 + dr;
             int c = c1 + dc;
             while (r != r2 || c != c2) {
-                if (board.at(board.toSquare(r, c)) != Piece::Empty) return false;
+                Piece p = board.at(board.toSquare(r, c));
+                if (p == Piece::Attacker) return 0;
+                if (p == Piece::Defender) {
+                    ++friendly;
+                    if (friendly > 1) return 0;
+                }
                 r += dr;
                 c += dc;
             }
-            return board.at(board.toSquare(r2, c2)) == Piece::Empty;
+            if (board.at(board.toSquare(r2, c2)) != Piece::Empty) return 0;
+            return (friendly == 0) ? 2 : 1;
         };
 
         int directCornerThreats = 0;
         int edgeEscapeThreats = 0;
+        int discoveredCornerThreats = 0;
+        int discoveredEdgeThreats = 0;
+
+        auto checkEdgeTargets = [&](int edgeR, int edgeC, int friendlyOnRay) {
+            auto handleCorner = [&](int tr, int tc) {
+                int lane = edgeLineStatus(edgeR, edgeC, tr, tc);
+                if (lane == 0) return;
+                if (friendlyOnRay == 0 && lane == 2) {
+                    ++edgeEscapeThreats;
+                } else if (friendlyOnRay + (lane == 1 ? 1 : 0) == 1) {
+                    ++discoveredEdgeThreats;
+                }
+            };
+            if (edgeR == 0 || edgeR == last) {
+                handleCorner(edgeR, 0);
+                handleCorner(edgeR, last);
+            } else if (edgeC == 0 || edgeC == last) {
+                handleCorner(0, edgeC);
+                handleCorner(last, edgeC);
+            }
+        };
 
         for (int d = 0; d < 4; ++d) {
             int r = kr + DR[d];
             int c = kc + DC[d];
-            bool clearToEdge = false;
-            int edgeR = kr;
-            int edgeC = kc;
+            int friendlyOnRay = 0;
 
             while (board.inBounds(r, c)) {
                 Square sq = board.toSquare(r, c);
-                if (board.at(sq) != Piece::Empty) break;
+                Piece p = board.at(sq);
+                if (p == Piece::Attacker) break;
+
+                if (p == Piece::Defender) {
+                    ++friendlyOnRay;
+                    if (friendlyOnRay > 1) break;
+                    if (r == 0 || r == last || c == 0 || c == last) {
+                        checkEdgeTargets(r, c, friendlyOnRay);
+                        break;
+                    }
+                    r += DR[d];
+                    c += DC[d];
+                    continue;
+                }
 
                 if (board.isCorner(sq)) {
-                    ++directCornerThreats;
-                    clearToEdge = false;
+                    if (friendlyOnRay == 0) ++directCornerThreats;
+                    else ++discoveredCornerThreats;
                     break;
                 }
 
                 if (r == 0 || r == last || c == 0 || c == last) {
-                    clearToEdge = true;
-                    edgeR = r;
-                    edgeC = c;
+                    checkEdgeTargets(r, c, friendlyOnRay);
                     break;
                 }
                 r += DR[d];
                 c += DC[d];
             }
-
-            if (clearToEdge) {
-                if (edgeR == 0 || edgeR == last) {
-                    if (isClearLine(edgeR, edgeC, edgeR, 0) || isClearLine(edgeR, edgeC, edgeR, last)) {
-                        ++edgeEscapeThreats;
-                    }
-                } else if (edgeC == 0 || edgeC == last) {
-                    if (isClearLine(edgeR, edgeC, 0, edgeC) || isClearLine(edgeR, edgeC, last, edgeC)) {
-                        ++edgeEscapeThreats;
-                    }
-                }
-            }
         }
 
         if (directCornerThreats >= 2) {
             score += KING_FORK_BONUS;
+        } else if (directCornerThreats == 1 && edgeEscapeThreats >= 1) {
+            score += KING_FORK_BONUS - 2000;
         } else if (directCornerThreats == 1) {
             score += KING_DIRECT_CORNER_BONUS;
         } else if (edgeEscapeThreats >= 2) {
-            score += KING_FORK_BONUS;
+            score += KING_FORK_BONUS - 1000;
         } else if (edgeEscapeThreats == 1) {
             score += KING_OPEN_EDGE_BONUS;
+        } else if (discoveredCornerThreats >= 2) {
+            score += KING_DISCOVERED_CORNER_BONUS * 2;
+        } else if (discoveredCornerThreats == 1) {
+            score += KING_DISCOVERED_CORNER_BONUS;
+        } else if (discoveredEdgeThreats >= 1) {
+            score += KING_DISCOVERED_EDGE_BONUS * std::min(2, discoveredEdgeThreats);
         }
     }
 

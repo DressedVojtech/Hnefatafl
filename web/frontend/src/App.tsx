@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentUser, getGameDetail, logoutUser, saveGameRecord, type AuthUser } from "./api/authApi";
 import { analyzePosition, fetchGameReview, fetchState } from "./api/engineApi";
 import { AccountBar } from "./components/AccountBar";
@@ -19,6 +19,7 @@ import { useGameClock } from "./hooks/useGameClock";
 import { useRouter } from "./hooks/useRouter";
 import { useSocket } from "./hooks/useSocket";
 import type { CustomRules, GameConfig, GameState, PlayerInfo, RuleVariant, Side } from "./types/game";
+import { classifyMoves } from "./utils/moveClassifier";
 import { estimateBotElo, getGuestGameById, recordGuestGame } from "./utils/guestElo";
 
 function sampleBotThinkMs(remainingSec: number, unlimited: boolean): number {
@@ -233,10 +234,56 @@ export function App() {
   const movesBarRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (movesBarRef.current) {
+    if (!isReviewMode && movesBarRef.current) {
       movesBarRef.current.scrollLeft = movesBarRef.current.scrollWidth;
     }
-  }, [moves.length, reviewPly]);
+  }, [moves.length, reviewPly, isReviewMode]);
+
+  // Review keyboard navigation (Left/Right, Home/Up, End/Down)
+  useEffect(() => {
+    if (!isReviewMode || reviewPositions.length === 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const maxPly = reviewPositions.length - 1;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setReviewPly((p) => Math.max(0, p - 1));
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setReviewPly((p) => Math.min(maxPly, p + 1));
+      } else if (e.key === "Home" || e.key === "ArrowUp") {
+        e.preventDefault();
+        setReviewPly(0);
+      } else if (e.key === "End" || e.key === "ArrowDown") {
+        e.preventDefault();
+        setReviewPly(maxPly);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isReviewMode, reviewPositions.length]);
+
+  useEffect(() => {
+    if (!isReviewMode || !movesBarRef.current) return;
+    const el = movesBarRef.current.querySelector(`[data-review-ply="${reviewPly}"]`) as HTMLElement | null;
+    el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [isReviewMode, reviewPly]);
+
+  const moveAnnotations = useMemo(
+    () => (isReviewMode ? classifyMoves(reviewPositions, moves) : []),
+    [isReviewMode, reviewPositions, moves]
+  );
+  const activeAnnotation = isReviewMode && reviewPly > 0 ? (moveAnnotations[reviewPly - 1] ?? null) : null;
 
   const handleGoHome = useCallback(() => {
     setNavSection("play");
@@ -829,29 +876,98 @@ export function App() {
                 {moves.length === 0 ? (
                   <span style={{ color: "#78716c" }}>No moves yet</span>
                 ) : (
-                  moveNotations.map((m, idx) => (
-                    <span
-                      key={idx}
-                      onClick={() => isReviewMode && setReviewPly(idx + 1)}
-                      style={{
-                        cursor: isReviewMode ? "pointer" : "default",
-                        padding: "2px 6px",
-                        borderRadius: 4,
-                        background:
-                          (isReviewMode ? reviewPly : moves.length) === idx + 1
-                            ? "#4d7c0f"
-                            : "transparent",
-                        color: "#e7e5e4"
-                      }}
-                    >
-                      {idx % 2 === 0 && (
-                        <span style={{ color: "#a8a29e", marginRight: 4 }}>{idx / 2 + 1}.</span>
-                      )}
-                      {m}
-                    </span>
-                  ))
+                  moveNotations.map((m, idx) => {
+                    const ann = isReviewMode ? moveAnnotations[idx] : undefined;
+                    const isActive = (isReviewMode ? reviewPly : moves.length) === idx + 1;
+                    return (
+                      <span
+                        key={idx}
+                        data-review-ply={idx + 1}
+                        onClick={() => isReviewMode && setReviewPly(idx + 1)}
+                        title={
+                          ann
+                            ? `${ann.label} (${ann.delta >= 0 ? `+${ann.delta}` : ann.delta})${ann.bestMove && ann.grade !== "best" && ann.grade !== "brilliant" ? ` · Best: ${ann.bestMove}` : ""}`
+                            : undefined
+                        }
+                        style={{
+                          cursor: isReviewMode ? "pointer" : "default",
+                          padding: "2px 6px",
+                          borderRadius: 4,
+                          background: isActive ? "#4d7c0f" : "transparent",
+                          color: "#e7e5e4",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 4
+                        }}
+                      >
+                        {idx % 2 === 0 && (
+                          <span style={{ color: "#a8a29e" }}>{idx / 2 + 1}.</span>
+                        )}
+                        <span>{m}</span>
+                        {ann && (
+                          <span
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 700,
+                              lineHeight: 1,
+                              padding: "2px 4px",
+                              borderRadius: 4,
+                              color: ann.color,
+                              background: ann.bg
+                            }}
+                          >
+                            {ann.symbol}
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })
                 )}
               </div>
+
+              {isReviewMode && (
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 10,
+                    padding: "5px 10px",
+                    marginBottom: 8,
+                    background: activeAnnotation ? activeAnnotation.bg : "#191715",
+                    border: `1px solid ${activeAnnotation ? activeAnnotation.color : "#3c3934"}`,
+                    borderRadius: 6,
+                    fontSize: 12.5,
+                    color: "#e7e5e4",
+                    minHeight: 28,
+                    boxSizing: "border-box"
+                  }}
+                >
+                  {activeAnnotation ? (
+                    <>
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        <strong style={{ color: activeAnnotation.color }}>
+                          {activeAnnotation.symbol} {activeAnnotation.label}
+                        </strong>
+                        <span style={{ color: "#d6d3cd" }}>
+                          {moveNotations[reviewPly - 1]} ({activeAnnotation.delta >= 0 ? `+${activeAnnotation.delta}` : activeAnnotation.delta})
+                        </span>
+                      </span>
+                      {activeAnnotation.bestMove &&
+                        activeAnnotation.grade !== "best" &&
+                        activeAnnotation.grade !== "brilliant" && (
+                          <span style={{ color: "#a8a29e" }}>
+                            Best: <strong style={{ color: "#a3e635" }}>{activeAnnotation.bestMove}</strong>
+                          </span>
+                        )}
+                    </>
+                  ) : (
+                    <span style={{ color: "#a8a29e" }}>
+                      Start position — navigate with ← / → arrows (Home / End) or click a move
+                    </span>
+                  )}
+                </div>
+              )}
 
               {displayState && (
                 <Board

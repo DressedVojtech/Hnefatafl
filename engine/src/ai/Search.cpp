@@ -80,8 +80,13 @@ void Search::orderMoves(const Board& board, Move* moves, int count, int ply, con
             Piece moved = board.at(m.from);
             if (moved == Piece::King) s += 300;
             if (moved == Piece::Attacker && kingSq != INVALID_SQUARE) {
-                int dist = std::abs(board.row(m.to) - kr) + std::abs(board.col(m.to) - kc);
-                s += (20 - dist) * 4;
+                int tr = board.row(m.to);
+                int tc = board.col(m.to);
+                int last = board.size() - 1;
+                if ((tr == 0 || tr == last) && (tc <= 3 || tc >= last - 3)) s += 80;
+                else if ((tc == 0 || tc == last) && (tr <= 3 || tr >= last - 3)) s += 80;
+                int dist = std::abs(tr - kr) + std::abs(tc - kc);
+                s += (20 - dist) * 2;
             }
         }
         scores[i] = s;
@@ -127,7 +132,10 @@ int Search::negamax(Board& board, int depth, int alpha, int beta, int ply) {
         ttMove = ttEntry.bestMove;
         if (ttEntry.depth >= depth) {
             ++ttHits_;
+            constexpr int MATE_BOUND = Evaluator::WIN_SCORE - MAX_PLY;
             int ttScore = ttEntry.score;
+            if (ttScore > MATE_BOUND) ttScore -= ply;
+            else if (ttScore < -MATE_BOUND) ttScore += ply;
             if (ttEntry.flag == TTFlag::Exact) {
                 return ttScore;
             }
@@ -193,7 +201,11 @@ int Search::negamax(Board& board, int depth, int alpha, int beta, int ply) {
     } else if (bestScore >= beta) {
         flag = TTFlag::LowerBound;
     }
-    tt_.store(board.hash(), depth, bestScore, flag, bestMove);
+    constexpr int MATE_BOUND = Evaluator::WIN_SCORE - MAX_PLY;
+    int storeScore = bestScore;
+    if (storeScore > MATE_BOUND) storeScore += ply;
+    else if (storeScore < -MATE_BOUND) storeScore -= ply;
+    tt_.store(board.hash(), depth, storeScore, flag, bestMove);
 
     return bestScore;
 }
