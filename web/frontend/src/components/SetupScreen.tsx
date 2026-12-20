@@ -254,9 +254,31 @@ export function SetupScreen({ isLoggedIn, onStart }: Props) {
               </>
             )}
 
-            <button className="btn btn-primary btn-large" onClick={handleLaunch}>
-              {category === "online" ? "Find Opponent" : "Start Game"}
-            </button>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 8 }}>
+              <button
+                className="btn btn-primary"
+                style={{ padding: "12px 18px", fontSize: 15, fontWeight: 600, flex: "none", height: "auto" }}
+                onClick={handleLaunch}
+              >
+                {category === "online" ? "Find Opponent" : "Start Game"}
+              </button>
+              {category === "online" && (
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ padding: "10px 18px", fontSize: 14, flex: "none", height: "auto" }}
+                  onClick={() => {
+                    if (!isLoggedIn) {
+                      alert("Sign in first to play with a friend.");
+                      return;
+                    }
+                    alert("Open your Profile (click your name in the top bar) to challenge a friend from your friends list.");
+                  }}
+                >
+                  Play with Friend
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="rules-preview">
