@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { RULES_INFO } from "../data/rulesInfo";
 import type { CustomRules, GameConfig, GameMode, RuleVariant } from "../types/game";
+import type { PlaySub } from "./AppSidebar";
 import { CustomRulesForm } from "./CustomRulesForm";
 
 interface Props {
+  category: PlaySub;
   isLoggedIn: boolean;
   onStart: (config: GameConfig) => void;
 }
@@ -19,7 +21,6 @@ const DEFAULT_CUSTOM: CustomRules = {
   exitFortWins: false
 };
 
-type Category = "home" | "online" | "bot" | "local" | "bvb";
 type SideChoice = "attackers" | "defenders" | "random";
 
 function eloToBotParams(elo: number): { depth: number; noise: number; label: string } {
@@ -34,8 +35,7 @@ function eloToBotParams(elo: number): { depth: number; noise: number; label: str
   return { depth: 5, noise: 0, label: "Max Engine" };
 }
 
-export function SetupScreen({ isLoggedIn, onStart }: Props) {
-  const [category, setCategory] = useState<Category>("home");
+export function SetupScreen({ category, isLoggedIn, onStart }: Props) {
   const [botSide, setBotSide] = useState<SideChoice>("random");
   const [rules, setRules] = useState<RuleVariant>("copenhagen");
   const [timeSec, setTimeSec] = useState(300);
@@ -44,13 +44,16 @@ export function SetupScreen({ isLoggedIn, onStart }: Props) {
   const [rated, setRated] = useState(false);
   const [customRules, setCustomRules] = useState<CustomRules>(DEFAULT_CUSTOM);
 
+  const effectiveRules: RuleVariant =
+    category === "online" && rules === "custom" ? "copenhagen" : rules;
+
   const previewTitle =
-    rules === "custom"
+    effectiveRules === "custom"
       ? `Custom Rules (${customRules.boardSize}x${customRules.boardSize})`
-      : RULES_INFO[rules].title;
+      : RULES_INFO[effectiveRules].title;
 
   const previewBullets =
-    rules === "custom"
+    effectiveRules === "custom"
       ? [
           `Board size: ${customRules.boardSize}x${customRules.boardSize}.`,
           customRules.kingCanEscapeToCorners
@@ -63,7 +66,7 @@ export function SetupScreen({ isLoggedIn, onStart }: Props) {
             ? "King may assist in capturing attackers."
             : "King is unarmed and cannot assist in capturing."
         ]
-      : RULES_INFO[rules].bullets;
+      : RULES_INFO[effectiveRules].bullets;
 
   const handleLaunch = () => {
     let mode: GameMode = "human-vs-bot-def";
@@ -81,77 +84,29 @@ export function SetupScreen({ isLoggedIn, onStart }: Props) {
 
     onStart({
       mode,
-      rules,
+      rules: effectiveRules,
       timeSec,
       depth,
       noise,
       rated: category === "online" ? rated : false,
-      customRules: rules === "custom" ? customRules : null
+      customRules: effectiveRules === "custom" ? customRules : null
     });
   };
-
-  if (category === "home") {
-    return (
-      <section className="setup-screen">
-        <div className="setup-card setup-card-home">
-          <div className="setup-header">
-            <h1>Choose Game Mode</h1>
-            <p>Select how you want to play Hnefatafl</p>
-          </div>
-          <div className="mode-grid">
-            <button
-              className="btn btn-large mode-card-btn"
-              onClick={() => setCategory("online")}
-            >
-              <strong style={{ color: "#a3e635" }}>Play Online</strong>
-              <span>Casual or Rated ELO matchmaking</span>
-            </button>
-            <button
-              className="btn btn-large mode-card-btn"
-              onClick={() => setCategory("bot")}
-            >
-              <strong>Play vs Bot</strong>
-              <span>Choose side, depth & strength</span>
-            </button>
-            <button
-              className="btn btn-large mode-card-btn"
-              onClick={() => setCategory("local")}
-            >
-              <strong>Local 2 Players</strong>
-              <span>Pass-and-play on one device</span>
-            </button>
-            <button
-              className="btn btn-large mode-card-btn"
-              onClick={() => setCategory("bvb")}
-            >
-              <strong>Bot vs Bot</strong>
-              <span>Watch two engines battle</span>
-            </button>
-          </div>
-        </div>
-      </section>
-    );
-  }
 
   return (
     <section className="setup-screen">
       <div className="setup-card">
-        <div className="setup-header setup-header-row">
-          <div>
-            <h1>
-              {category === "online"
-                ? "Play Online"
-                : category === "bot"
-                  ? "Play vs Bot"
-                  : category === "local"
-                    ? "Local 2 Players"
-                    : "Bot vs Bot"}
-            </h1>
-            <p>Configure your match before starting</p>
-          </div>
-          <button className="btn btn-small" onClick={() => setCategory("home")}>
-            Back
-          </button>
+        <div className="setup-header">
+          <h1>
+            {category === "online"
+              ? "Play Online"
+              : category === "bot"
+                ? "Play vs Bot"
+                : category === "local"
+                  ? "Local 2 Players"
+                  : "Bot vs Bot"}
+          </h1>
+          <p>Configure your match before starting</p>
         </div>
 
         <div className="setup-grid">
@@ -215,7 +170,10 @@ export function SetupScreen({ isLoggedIn, onStart }: Props) {
 
             <label className="field">
               <span>Rule Variant</span>
-              <select value={rules} onChange={(e) => setRules(e.target.value as RuleVariant)}>
+              <select
+                value={effectiveRules}
+                onChange={(e) => setRules(e.target.value as RuleVariant)}
+              >
                 <option value="copenhagen">Copenhagen (11x11)</option>
                 <option value="fetlar">Fetlar (11x11)</option>
                 <option value="edge_escape">Edge Escape (11x11)</option>
@@ -227,7 +185,7 @@ export function SetupScreen({ isLoggedIn, onStart }: Props) {
               </select>
             </label>
 
-            {rules === "custom" && category !== "online" && (
+            {effectiveRules === "custom" && category !== "online" && (
               <CustomRulesForm value={customRules} onChange={setCustomRules} />
             )}
 

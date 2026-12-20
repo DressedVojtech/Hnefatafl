@@ -543,7 +543,7 @@ export function App() {
           onFriendsCountChange={setIncomingFriendsCount}
         />
       ) : screen === "setup" || !config ? (
-        <SetupScreen isLoggedIn={Boolean(user)} onStart={handleStart} />
+        <SetupScreen category={playSub} isLoggedIn={Boolean(user)} onStart={handleStart} />
       ) : (
         <section className="app">
           <main className="board-area">
