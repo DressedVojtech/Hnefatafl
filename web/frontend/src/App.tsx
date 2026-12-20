@@ -978,6 +978,17 @@ export function App() {
                   reviewBestMove={displayState.bestMove}
                   userArrows={arrows}
                   isReviewMode={isReviewMode}
+                  squareBadge={
+                    isReviewMode && activeAnnotation && lastMove
+                      ? {
+                          square: lastMove.split("-")[1] ?? "",
+                          symbol: activeAnnotation.symbol,
+                          label: activeAnnotation.label,
+                          color: activeAnnotation.color,
+                          bg: activeAnnotation.bg,
+                        }
+                      : null
+                  }
                   onSquareClick={handleSquareClick}
                   onSquareMouseDown={onSquareMouseDown}
                   onSquareMouseUp={onSquareMouseUp}

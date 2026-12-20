@@ -12,6 +12,13 @@ interface Props {
   reviewBestMove: string | null;
   userArrows: string[];
   isReviewMode: boolean;
+  squareBadge?: {
+    square: string;
+    symbol: string;
+    label: string;
+    color: string;
+    bg: string;
+  } | null;
   onSquareClick: (sq: string) => void;
   onSquareMouseDown: (sq: string, button: number) => void;
   onSquareMouseUp: (sq: string, button: number) => void;
@@ -31,6 +38,7 @@ export function Board({
   reviewBestMove,
   userArrows,
   isReviewMode,
+  squareBadge = null,
   onSquareClick,
   onSquareMouseDown,
   onSquareMouseUp
@@ -142,6 +150,34 @@ export function Board({
                   >
                     {cell === "K" ? "♔" : ""}
                   </div>
+                )}
+                {squareBadge && squareBadge.square === sq && (
+                  <span
+                    title={squareBadge.label}
+                    style={{
+                      position: "absolute",
+                      top: -5,
+                      right: -5,
+                      minWidth: 18,
+                      height: 18,
+                      padding: "0 4px",
+                      borderRadius: 999,
+                      background: squareBadge.color,
+                      color: "#141312",
+                      fontSize: 10,
+                      fontWeight: 800,
+                      lineHeight: 1,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      boxShadow: "0 2px 6px rgba(0, 0, 0, 0.55)",
+                      border: "1.5px solid #191715",
+                      pointerEvents: "none",
+                      zIndex: 15,
+                    }}
+                  >
+                    {squareBadge.symbol}
+                  </span>
                 )}
               </div>
             );
