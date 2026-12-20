@@ -468,8 +468,13 @@ export function App() {
         confirmLabel={confirmAction === "resign" ? "Resign" : "Offer Draw"}
         onCancel={() => setConfirmAction(null)}
         onConfirm={() => {
-          if (confirmAction === "resign") handleResign();
-          if (confirmAction === "draw") handleOfferDraw();
+          if (confirmAction === "resign") {
+            if (isOnline) socket.resign();
+            else finishGame("Resigned", "Match ended by resignation.");
+          }
+          if (confirmAction === "draw") {
+            finishGame("Draw!", "Draw by agreement.");
+          }
           setConfirmAction(null);
         }}
       />
@@ -503,10 +508,9 @@ export function App() {
             onReview={handleEnterReview}
             onExitReview={() => setIsReviewMode(false)}
             onExportPgn={() => alert(`Moves:\n${moveNotations.join(" ")}`)}
-            onOfferDraw={() => finishGame("Draw!", "Draw by agreement.")}
+            onOfferDraw={() => setConfirmAction("draw")}
             onResign={() => {
-              if (isOnline) socket.resign();
-              else finishGame("Resigned", "Match ended by resignation.");
+              setConfirmAction("resign");
             }}
             onToggleBot={() => setBotPaused((p) => !p)}
             onOfferTakeback={() => {
