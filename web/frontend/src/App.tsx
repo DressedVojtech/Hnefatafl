@@ -18,7 +18,7 @@ import { useBoardArrows } from "./hooks/useBoardArrows";
 import { useGameClock } from "./hooks/useGameClock";
 import { useRouter } from "./hooks/useRouter";
 import { useSocket } from "./hooks/useSocket";
-import type { GameConfig, GameState, PlayerInfo, RuleVariant, Side } from "./types/game";
+import type { CustomRules, GameConfig, GameState, PlayerInfo, RuleVariant, Side } from "./types/game";
 import { estimateBotElo, getGuestGameById, recordGuestGame } from "./utils/guestElo";
 
 function sampleBotThinkMs(remainingSec: number, unlimited: boolean): number {
@@ -516,9 +516,9 @@ export function App() {
   };
 
   const handleOpenSavedReview = async (gameId: string) => {
-    const saved = gameId.startsWith("local-")
-      ? getGuestGameById(gameId)
-      : await getGameDetail(gameId).catch(() => null);
+    const isLocal = gameId.startsWith("local-");
+    const localGame = isLocal ? getGuestGameById(gameId) : null;
+    const saved = isLocal ? localGame : await getGameDetail(gameId).catch(() => null);
     if (!saved) {
       alert("Could not load saved game.");
       return;
@@ -530,7 +530,7 @@ export function App() {
       alert("This game has no moves to review.");
       return;
     }
-    const customRules = "custom_rules" in saved ? (saved.custom_rules ?? null) : null;
+    const customRules: CustomRules | null = localGame?.custom_rules ?? null;
     const reviewCfg: GameConfig = {
       mode: "human-vs-human",
       rules: saved.rules as RuleVariant,
@@ -632,7 +632,6 @@ export function App() {
             setScreen("profile");
             navigate("/game-history");
           }}
-          onOpenReview={handleOpenSavedReview}
           onOpenPlayerProfile={openPlayerProfile}
         />
 
@@ -685,6 +684,7 @@ export function App() {
           activeTab={(navSection === "history" ? "history" : profileSub) as ProfileTab}
           onBack={() => { setNavSection("play"); setScreen(prevScreen); navigate("/"); }}
           onOpenAuth={() => setAuthOpen(true)}
+          onOpenReview={handleOpenSavedReview}
           onOpenPlayerProfile={openPlayerProfile}
           onFriendsCountChange={setIncomingFriendsCount}
         />
