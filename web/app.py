@@ -434,7 +434,41 @@ def auth_register():
     except Exception as e:
         print(f"[EMAIL-ERR] {e}", flush=True)
 
+    session["pending_username"] = username
+    session["pending_token_hash"] = token_hash
     return jsonify({"ok": True, "pending": True, "message": "Check your email and click the verification link to create your account."}), 200
+
+
+
+
+@app.route("/api/auth/check-pending", methods=["GET"])
+def auth_check_pending():
+    pending_username = session.get("pending_username")
+    pending_hash = session.get("pending_token_hash")
+    if not pending_username or not pending_hash:
+        return jsonify({"verified": False})
+
+    with get_db() as conn:
+        still_pending = conn.execute(
+            "SELECT 1 FROM pending_registrations WHERE token_hash = ?",
+            (pending_hash,),
+        ).fetchone()
+        if still_pending:
+            return jsonify({"verified": False})
+
+        user = conn.execute(
+            "SELECT id, username FROM users WHERE username = ? AND email_verified = 1",
+            (pending_username,),
+        ).fetchone()
+
+    if not user:
+        return jsonify({"verified": False})
+
+    session.pop("pending_username", None)
+    session.pop("pending_token_hash", None)
+    session["user_id"] = user["id"]
+    session["username"] = user["username"]
+    return jsonify({"verified": True, "user": get_user_dict(user["id"])})
 
 
 @app.route("/api/auth/verify-email", methods=["POST"])

@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  checkPendingVerification,
   forgotPassword,
   loginUser,
   registerUser,
@@ -20,6 +21,24 @@ export function AuthModal({ visible, onClose, onSuccess }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [waitingVerify, setWaitingVerify] = useState(false);
+
+  useEffect(() => {
+    if (!visible || !waitingVerify) return;
+    const id = window.setInterval(async () => {
+      try {
+        const verifiedUser = await checkPendingVerification();
+        if (verifiedUser) {
+          setWaitingVerify(false);
+          onSuccess(verifiedUser);
+          onClose();
+        }
+      } catch {
+        // tiché ignorování dočasného výpadku sítě
+      }
+    }, 2000);
+    return () => window.clearInterval(id);
+  }, [visible, waitingVerify, onSuccess, onClose]);
 
   if (!visible) return null;
 
@@ -34,7 +53,8 @@ export function AuthModal({ visible, onClose, onSuccess }: Props) {
         setInfo(msg);
       } else if (mode === "register") {
         const res = await registerUser(username.trim(), email.trim(), password);
-        setInfo(res.message);
+        setInfo(res.message + " This window will sign you in automatically once verified.");
+        setWaitingVerify(true);
       } else {
         const user = await loginUser(username.trim(), password);
         onSuccess(user);

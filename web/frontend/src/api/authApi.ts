@@ -144,3 +144,14 @@ export async function verifyEmail(token: string): Promise<AuthUser> {
   if (!res.ok) throw new Error(data.error || "Email verification failed.");
   return data.user;
 }
+
+
+export async function checkPendingVerification(): Promise<AuthUser | null> {
+  const res = await fetch("/api/auth/check-pending", {
+    method: "GET",
+    credentials: "include"
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  return data.verified && data.user ? data.user : null;
+}
