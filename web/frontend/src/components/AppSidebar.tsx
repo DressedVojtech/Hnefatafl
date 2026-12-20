@@ -20,6 +20,7 @@ interface Props {
   onSelectProfile: (sub?: ProfileSub) => void;
   onSelectHistory: () => void;
   onOpenProfile?: (username: string) => void;
+  onOpenPlayerProfile?: (username: string) => void;
 }
 
 export function AppSidebar({
@@ -37,6 +38,7 @@ export function AppSidebar({
   onSelectProfile,
   onSelectHistory,
   onOpenProfile,
+  onOpenPlayerProfile,
 }: Props) {
   const effectivePlaySub = playSub ?? activePlaySub;
   const effectiveProfileSub = profileSub ?? activeProfileSub;
@@ -113,8 +115,9 @@ export function AppSidebar({
     const trimmed = playerQuery.trim();
     if (!trimmed) return;
     setOpenCategory("profile");
-    if (onOpenProfile) {
-      onOpenProfile(trimmed);
+    const openProfileFn = onOpenPlayerProfile ?? onOpenProfile;
+    if (openProfileFn) {
+      openProfileFn(trimmed);
     } else {
       onSelectProfile("elo");
     }
