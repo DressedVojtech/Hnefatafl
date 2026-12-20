@@ -470,7 +470,9 @@ def parse_single_block(lines: list[str]) -> dict:
                 result = "attackers_win"
             elif "result defenders_win" in line:
                 result = "defenders_win"
-            elif "game over" in line:
+            elif "result draw" in line:
+                result = "draw"
+            elif "game over" in line and result == "ongoing":
                 result = "gameover"
             else:
                 tokens = line.split()

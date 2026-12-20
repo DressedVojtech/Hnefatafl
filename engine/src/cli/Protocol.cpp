@@ -107,6 +107,13 @@ void Protocol::handleGo(const std::vector<std::string>& tokens) {
     }
 
     if (board_.result() != GameResult::Ongoing) {
+        if (board_.result() == GameResult::AttackersWin) {
+            std::cout << "info result attackers_win\n";
+        } else if (board_.result() == GameResult::DefendersWin) {
+            std::cout << "info result defenders_win\n";
+        } else if (board_.result() == GameResult::Draw) {
+            std::cout << "info result draw\n";
+        }
         std::cout << "info game over\n";
         std::cout << "bestmove none\n";
         return;
@@ -148,6 +155,8 @@ void Protocol::handleMove(const std::vector<std::string>& tokens) {
         std::cout << "info result attackers_win\n";
     } else if (board_.result() == GameResult::DefendersWin) {
         std::cout << "info result defenders_win\n";
+    } else if (board_.result() == GameResult::Draw) {
+        std::cout << "info result draw\n";
     }
 }
 
@@ -163,6 +172,13 @@ void Protocol::handleMoves() const {
 void Protocol::handleEval() const {
     int score = Evaluator::evaluate(board_);
     std::cout << "eval " << score << " (side to move perspective)\n";
+    if (board_.result() == GameResult::AttackersWin) {
+        std::cout << "info result attackers_win\n";
+    } else if (board_.result() == GameResult::DefendersWin) {
+        std::cout << "info result defenders_win\n";
+    } else if (board_.result() == GameResult::Draw) {
+        std::cout << "info result draw\n";
+    }
 }
 
 void Protocol::printHelp() const {
