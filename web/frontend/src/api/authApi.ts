@@ -45,12 +45,12 @@ export async function getEloHistory(): Promise<Record<string, EloHistoryPoint[]>
   return data.history ?? {};
 }
 
-export async function registerUser(username: string, password: string): Promise<AuthUser> {
+export async function registerUser(username: string, email: string, password: string): Promise<AuthUser> {
   const res = await fetch("/api/auth/register", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
-    body: JSON.stringify({ username, password })
+    body: JSON.stringify({ username, email, password })
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "Registration failed.");
@@ -109,4 +109,36 @@ export async function removeFriend(friendId: number): Promise<void> {
     credentials: "include",
     body: JSON.stringify({ friendId })
   });
+}
+
+
+export async function forgotPassword(email: string): Promise<string> {
+  const res = await fetch("/api/auth/forgot-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Failed to send reset email.");
+  return data.message || "Reset email sent.";
+}
+
+export async function resetPassword(token: string, newPassword: string): Promise<void> {
+  const res = await fetch("/api/auth/reset-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token, newPassword })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Password reset failed.");
+}
+
+export async function verifyEmail(token: string): Promise<void> {
+  const res = await fetch("/api/auth/verify-email", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Email verification failed.");
 }
