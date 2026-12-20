@@ -103,6 +103,20 @@ export function App() {
   );
   const [playSub, setPlaySub] = useState<PlaySub>("online");
   const [profileSub, setProfileSub] = useState<ProfileSub>("elo");
+  const [profileTarget, setProfileTarget] = useState<string | null>(() => {
+    const m = window.location.pathname.match(/^\/player\/([^/]+)$/);
+    return m ? decodeURIComponent(m[1]) : null;
+  });
+
+  const openPlayerProfile = useCallback((username: string) => {
+    setProfileTarget(username);
+    setNavSection("profile");
+    setProfileSub("elo");
+    setIsReviewMode(false);
+    if (screen !== "profile") setPrevScreen(screen);
+    setScreen("profile");
+    navigate(`/player/${encodeURIComponent(username)}`);
+  }, [navigate, screen]);
   const [incomingFriendsCount, setIncomingFriendsCount] = useState(0);
   const [screen, setScreen] = useState<"setup" | "game" | "profile">(() => {
     if (window.location.pathname === "/player" || window.location.pathname === "/profile") return "profile";
@@ -150,8 +164,21 @@ export function App() {
   // Sync browser Back/Forward (popstate) -> screen
   useEffect(() => {
     if (pathname === "/player" || pathname === "/profile") {
+      setProfileTarget(null);
+      setNavSection("profile");
+      setScreen("profile");
+    } else if (pathname.startsWith("/player/")) {
+      const uname = decodeURIComponent(pathname.slice("/player/".length));
+      setProfileTarget(uname || null);
+      setNavSection("profile");
+      setScreen("profile");
+    } else if (pathname === "/game-history") {
+      setProfileTarget(null);
+      setNavSection("history");
       setScreen("profile");
     } else if (pathname === "/") {
+      setProfileTarget(null);
+      setNavSection("play");
       setScreen("setup");
     }
   }, [pathname]);
@@ -407,6 +434,7 @@ export function App() {
             navigate("/");
           }}
           onSelectProfile={(sub) => {
+            setProfileTarget(null);
             if (!user) {
               setAuthOpen(true);
               return;
@@ -423,11 +451,13 @@ export function App() {
               setAuthOpen(true);
               return;
             }
+            setProfileTarget(null);
             setNavSection("history");
             setIsReviewMode(false);
             setScreen("profile");
             navigate("/game-history");
           }}
+          onOpenPlayerProfile={openPlayerProfile}
         />
 
         <div style={{ flex: 1, minWidth: 0, height: "100%", display: "flex", flexDirection: "column", overflow: "hidden" }}>
@@ -455,11 +485,13 @@ export function App() {
             setScreen("setup");
           }}
         />
-      ) : screen === "profile" && user ? (
+      ) : screen === "profile" && (user || profileTarget) ? (
         <ProfilePage
           user={user}
+          targetUsername={profileTarget}
           activeTab={(navSection === "history" ? "history" : profileSub) as ProfileTab}
           onBack={() => { setNavSection("play"); setScreen(prevScreen); navigate("/"); }}
+          onOpenPlayerProfile={openPlayerProfile}
           onFriendsCountChange={setIncomingFriendsCount}
         />
       ) : screen === "setup" || !config ? (

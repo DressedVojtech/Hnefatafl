@@ -134,10 +134,9 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenRev
     } else {
       setNotFound(false);
       setPublicUser(null);
-      if (user) {
-        loadFriends();
-        getGameHistory().then(setGames).catch(() => {});
-      }
+      if (!user) return;
+      loadFriends();
+      if (user) getGameHistory().then(setGames).catch(() => {});
     }
   }, [isViewingOther, targetUsername, user?.id]);
 
@@ -394,7 +393,13 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenRev
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                 {friends.map((f) => (
                   <div key={f.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", background: "#191715", border: "1px solid #3c3934", borderRadius: 7 }}>
-                    <span>{f.username} <span style={{ color: "#a3e635" }}>({f.elo})</span></span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenPlayerProfile?.(f.username)}
+                      style={{ background: "none", border: "none", padding: 0, color: "#e7e5e4", cursor: onOpenPlayerProfile ? "pointer" : "default", fontWeight: 500 }}
+                    >
+                      {f.username} <span style={{ color: "#a3e635" }}>({f.elo})</span>
+                    </button>
                     <button className="btn btn-small" onClick={() => handleRemoveFriend(f.id)}>Remove</button>
                   </div>
                 ))}
