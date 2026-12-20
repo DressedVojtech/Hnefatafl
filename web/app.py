@@ -97,6 +97,18 @@ def init_db():
 
         conn.execute(
             """
+            CREATE TABLE IF NOT EXISTS pending_registrations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL,
+                email TEXT NOT NULL,
+                password_hash TEXT NOT NULL,
+                token_hash TEXT UNIQUE NOT NULL,
+                expires_at INTEGER NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS email_verifications (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
@@ -387,24 +399,29 @@ def auth_register():
         return jsonify({"error": "Please enter a valid email address."}), 400
     if len(password) < 4:
         return jsonify({"error": "Password must be at least 4 characters."}), 400
-    pw_hash = generate_password_hash(password)
-    try:
-        with get_db() as conn:
-            cur = conn.execute(
-                "INSERT INTO users (username, email, password_hash, email_verified) VALUES (?, ?, ?, 0)",
-                (username, email, pw_hash),
-            )
-            user_id = cur.lastrowid
-            raw_token = secrets.token_urlsafe(32)
-            token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
-            expires_at = int(time.time()) + 86400  # 24 hodin
-            conn.execute(
-                "INSERT INTO email_verifications (user_id, token_hash, expires_at) VALUES (?, ?, ?)",
-                (user_id, token_hash, expires_at),
-            )
-            conn.commit()
-    except sqlite3.IntegrityError:
-        return jsonify({"error": "Username or email is already taken."}), 409
+
+    with get_db() as conn:
+        exists = conn.execute(
+            "SELECT 1 FROM users WHERE username = ? OR lower(email) = ?",
+            (username, email),
+        ).fetchone()
+        if exists:
+            return jsonify({"error": "Username or email is already taken."}), 409
+
+        pw_hash = generate_password_hash(password)
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+        expires_at = int(time.time()) + 86400  # 24 hodin
+
+        conn.execute(
+            "DELETE FROM pending_registrations WHERE lower(email) = ? OR username = ?",
+            (email, username),
+        )
+        conn.execute(
+            "INSERT INTO pending_registrations (username, email, password_hash, token_hash, expires_at) VALUES (?, ?, ?, ?, ?)",
+            (username, email, pw_hash, token_hash, expires_at),
+        )
+        conn.commit()
 
     app_url = os.environ.get("APP_URL", request.host_url.rstrip("/"))
     verify_link = f"{app_url}/?verify={raw_token}"
@@ -412,14 +429,12 @@ def auth_register():
         send_email(
             email,
             "Hnefatafl - Verify your email",
-            f"Hi {username},\n\nWelcome to Hnefatafl! Verify your email address by clicking this link (valid for 24 hours):\n{verify_link}\n",
+            f"Hi {username},\n\nClick the link below to verify your email and finish creating your account (valid for 24 hours):\n{verify_link}\n",
         )
     except Exception as e:
         print(f"[EMAIL-ERR] {e}", flush=True)
 
-    session["user_id"] = user_id
-    session["username"] = username
-    return jsonify({"user": get_user_dict(user_id), "message": "Account created. Please check your email to verify your address."}), 201
+    return jsonify({"ok": True, "pending": True, "message": "Check your email and click the verification link to create your account."}), 200
 
 
 @app.route("/api/auth/verify-email", methods=["POST"])
@@ -431,16 +446,30 @@ def auth_verify_email():
     token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
     now = int(time.time())
     with get_db() as conn:
-        row = conn.execute(
-            "SELECT id, user_id, expires_at, used FROM email_verifications WHERE token_hash = ?",
+        pending = conn.execute(
+            "SELECT * FROM pending_registrations WHERE token_hash = ?",
             (token_hash,),
         ).fetchone()
-        if not row or row["used"] or row["expires_at"] < now:
+        if not pending or pending["expires_at"] < now:
             return jsonify({"error": "Verification link is invalid or expired."}), 400
-        conn.execute("UPDATE users SET email_verified = 1 WHERE id = ?", (row["user_id"],))
-        conn.execute("UPDATE email_verifications SET used = 1 WHERE id = ?", (row["id"],))
+
+        try:
+            cur = conn.execute(
+                "INSERT INTO users (username, email, password_hash, email_verified) VALUES (?, ?, ?, 1)",
+                (pending["username"], pending["email"], pending["password_hash"]),
+            )
+            user_id = cur.lastrowid
+        except sqlite3.IntegrityError:
+            conn.execute("DELETE FROM pending_registrations WHERE id = ?", (pending["id"],))
+            conn.commit()
+            return jsonify({"error": "Username or email was already registered."}), 409
+
+        conn.execute("DELETE FROM pending_registrations WHERE id = ?", (pending["id"],))
         conn.commit()
-    return jsonify({"ok": True})
+
+    session["user_id"] = user_id
+    session["username"] = pending["username"]
+    return jsonify({"ok": True, "user": get_user_dict(user_id)})
 
 
 @app.route("/api/auth/login", methods=["POST"])

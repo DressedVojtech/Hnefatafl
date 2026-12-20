@@ -45,7 +45,7 @@ export async function getEloHistory(): Promise<Record<string, EloHistoryPoint[]>
   return data.history ?? {};
 }
 
-export async function registerUser(username: string, email: string, password: string): Promise<AuthUser> {
+export async function registerUser(username: string, email: string, password: string): Promise<{ message: string }> {
   const res = await fetch("/api/auth/register", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -54,7 +54,7 @@ export async function registerUser(username: string, email: string, password: st
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "Registration failed.");
-  return data.user;
+  return { message: data.message || "Check your email to verify your account." };
 }
 
 export async function loginUser(username: string, password: string): Promise<AuthUser> {
@@ -133,12 +133,14 @@ export async function resetPassword(token: string, newPassword: string): Promise
   if (!res.ok) throw new Error(data.error || "Password reset failed.");
 }
 
-export async function verifyEmail(token: string): Promise<void> {
+export async function verifyEmail(token: string): Promise<AuthUser> {
   const res = await fetch("/api/auth/verify-email", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify({ token })
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "Email verification failed.");
+  return data.user;
 }

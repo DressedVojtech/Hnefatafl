@@ -8,6 +8,7 @@ import { AuthModal } from "./components/Modals/AuthModal";
 import { GameOverModal } from "./components/Modals/GameOverModal";
 import { LoadingOverlay } from "./components/Modals/LoadingOverlay";
 import { ProfilePage } from "./components/ProfilePage";
+import { VerifyEmailPage } from "./components/VerifyEmailPage";
 import { SetupScreen } from "./components/SetupScreen";
 import { Sidebar } from "./components/Sidebar/Sidebar";
 import { useBoardArrows } from "./hooks/useBoardArrows";
@@ -86,6 +87,7 @@ export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [prevScreen, setPrevScreen] = useState<"setup" | "game">("setup");
+  const [verifyToken, setVerifyToken] = useState<string | null>(() => new URLSearchParams(window.location.search).get("verify"));
 
   const [screen, setScreen] = useState<"setup" | "game" | "profile">("setup");
   const [config, setConfig] = useState<GameConfig | null>(null);
@@ -354,7 +356,17 @@ export function App() {
         onLogout={handleLogout}
       />
 
-      {screen === "profile" && user ? (
+      {verifyToken ? (
+        <VerifyEmailPage
+          token={verifyToken}
+          onVerified={(u) => setUser(u)}
+          onContinue={() => {
+            window.history.replaceState({}, "", "/");
+            setVerifyToken(null);
+            setScreen("setup");
+          }}
+        />
+      ) : screen === "profile" && user ? (
         <ProfilePage user={user} onBack={() => setScreen(prevScreen)} />
       ) : screen === "setup" || !config ? (
         <SetupScreen isLoggedIn={Boolean(user)} onStart={handleStart} />

@@ -33,9 +33,8 @@ export function AuthModal({ visible, onClose, onSuccess }: Props) {
         const msg = await forgotPassword(email.trim());
         setInfo(msg);
       } else if (mode === "register") {
-        const user = await registerUser(username.trim(), email.trim(), password);
-        onSuccess(user);
-        onClose();
+        const res = await registerUser(username.trim(), email.trim(), password);
+        setInfo(res.message);
       } else {
         const user = await loginUser(username.trim(), password);
         onSuccess(user);
