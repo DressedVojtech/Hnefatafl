@@ -129,7 +129,7 @@ export function App() {
     return () => mq.removeEventListener("change", onChange);
   }, []);
   const [screen, setScreen] = useState<"setup" | "game" | "profile">(() => {
-    if (window.location.pathname === "/player" || window.location.pathname === "/profile") return "profile";
+    if (window.location.pathname === "/player" || window.location.pathname === "/profile" || window.location.pathname.startsWith("/game-history")) return "profile";
     if (window.location.pathname.startsWith("/game")) return "game";
     return "setup";
   });

@@ -5,7 +5,7 @@ import { SidebarAccordion, NavCategory } from "./SidebarAccordion";
 
 export type NavSection = "play" | "profile" | "history";
 export type PlaySub = "online" | "bot" | "local" | "bvb";
-export type ProfileSub = "elo" | "friends" | "password";
+export type ProfileSub = "elo" | "history" | "friends" | "password";
 
 interface Props {
   isOpen?: boolean;
@@ -44,12 +44,13 @@ export function AppSidebar({
 }: Props) {
   const effectivePlaySub = playSub ?? activePlaySub;
   const effectiveProfileSub = profileSub ?? activeProfileSub;
+  const normalizedSection = activeSection === "history" ? "profile" : activeSection;
 
   const categories: NavCategory[] = useMemo(
     () => [
       {
         id: "play",
-        label: "1. Play",
+        label: "Play",
         items: [
           { id: "online", label: "Play Online" },
           { id: "bot", label: "Play vs Bot" },
@@ -59,9 +60,10 @@ export function AppSidebar({
       },
       {
         id: "profile",
-        label: isLoggedIn ? "2. Profile" : "2. Profile (Guest)",
+        label: isLoggedIn ? "Profile" : "Profile (Guest)",
         items: [
           { id: "elo", label: "ELO & Overview" },
+          { id: "history", label: "Game History" },
           {
             id: "friends",
             label: incomingFriendsCount > 0 ? `Friends (${incomingFriendsCount})` : "Friends",
@@ -69,30 +71,25 @@ export function AppSidebar({
           { id: "password", label: "Profile Management" },
         ],
       },
-      {
-        id: "history",
-        label: "3. Game History",
-        items: [{ id: "all", label: "All Games" }],
-      },
     ],
     [isLoggedIn, incomingFriendsCount]
   );
 
-  const [openCategory, setOpenCategory] = useState<string | null>(activeSection || "play");
+  const [openCategory, setOpenCategory] = useState<string | null>(normalizedSection || "play");
 
   useEffect(() => {
-    if (activeSection) {
-      setOpenCategory(activeSection);
+    if (normalizedSection) {
+      setOpenCategory(normalizedSection);
     }
-  }, [activeSection]);
+  }, [normalizedSection]);
 
   const activeSub =
-    activeSection === "play"
+    normalizedSection === "play"
       ? effectivePlaySub ?? null
-      : activeSection === "profile"
-      ? effectiveProfileSub ?? null
-      : activeSection === "history"
-      ? "all"
+      : normalizedSection === "profile"
+      ? activeSection === "history"
+        ? "history"
+        : effectiveProfileSub ?? null
       : null;
 
   const handleToggleCategory = (categoryId: string) => {
@@ -104,12 +101,15 @@ export function AppSidebar({
     if (catId === "play") {
       onSelectPlay(subId as PlaySub);
     } else if (catId === "profile") {
-      onSelectProfile(subId as ProfileSub);
-    } else if (catId === "history") {
-      onSelectHistory();
+      if (subId === "history") {
+        onSelectHistory();
+      } else {
+        onSelectProfile(subId as ProfileSub);
+      }
     }
     if (isMobile) onClose?.();
   };
+
   return (
     <>
       {isMobile && (
@@ -127,32 +127,32 @@ export function AppSidebar({
         aria-hidden={!isOpen}
       >
         <div className="app-sidebar-inner">
-      <PlayerSearch
-        onSelectPlayer={(username) => {
-          setOpenCategory("profile");
-          const openProfileFn = onOpenPlayerProfile ?? onOpenProfile;
-          if (openProfileFn) {
-            openProfileFn(username);
-          } else {
-            onSelectProfile("elo");
-          }
-          if (isMobile) onClose?.();
-        }}
-      />
+          <PlayerSearch
+            onSelectPlayer={(username) => {
+              setOpenCategory("profile");
+              const openProfileFn = onOpenPlayerProfile ?? onOpenProfile;
+              if (openProfileFn) {
+                openProfileFn(username);
+              } else {
+                onSelectProfile("elo");
+              }
+              if (isMobile) onClose?.();
+            }}
+          />
 
-      <div style={{ fontSize: 11, letterSpacing: 1.1, color: "#78716c", paddingLeft: 6 }}>
-        NAVIGATION
-      </div>
+          <div style={{ fontSize: 11, letterSpacing: 1.1, color: "#78716c", paddingLeft: 6 }}>
+            NAVIGATION
+          </div>
 
-      <SidebarAccordion
-        categories={categories}
-        openCategory={openCategory}
-        activeCategory={activeSection}
-        activeSub={activeSub}
-        onToggleCategory={handleToggleCategory}
-        onSelectSub={handleSelectSub}
-      />
-            </div>
+          <SidebarAccordion
+            categories={categories}
+            openCategory={openCategory}
+            activeCategory={normalizedSection}
+            activeSub={activeSub}
+            onToggleCategory={handleToggleCategory}
+            onSelectSub={handleSelectSub}
+          />
+        </div>
       </aside>
     </>
   );
