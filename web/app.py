@@ -132,6 +132,18 @@ def init_db():
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS account_deletions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                token_hash TEXT UNIQUE NOT NULL,
+                expires_at INTEGER NOT NULL,
+                used INTEGER NOT NULL DEFAULT 0,
+                FOREIGN KEY (user_id) REFERENCES users(id)
+            )
+            """
+        )
         conn.commit()
 
 
@@ -709,16 +721,182 @@ def profile_change_password():
     new_pw = data.get("newPassword") or ""
     if len(new_pw) < 4:
         return jsonify({"error": "New password must be at least 4 characters."}), 400
+
+    reset_token = None
     with get_db() as conn:
-        row = conn.execute("SELECT password_hash FROM users WHERE id = ?", (uid,)).fetchone()
+        row = conn.execute(
+            "SELECT id, username, email, password_hash FROM users WHERE id = ?",
+            (uid,),
+        ).fetchone()
         if not row or not check_password_hash(row["password_hash"], old_pw):
             return jsonify({"error": "Current password is incorrect."}), 401
         conn.execute(
             "UPDATE users SET password_hash = ? WHERE id = ?",
             (generate_password_hash(new_pw), uid),
         )
+        email = (row["email"] or "").strip()
+        username = row["username"]
+        if email:
+            reset_token = secrets.token_urlsafe(32)
+            token_hash = hashlib.sha256(reset_token.encode()).hexdigest()
+            expires_at = int(time.time()) + 86400
+            conn.execute(
+                "INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, ?)",
+                (uid, token_hash, expires_at),
+            )
         conn.commit()
-    return jsonify({"ok": True})
+
+    email_sent = False
+    if reset_token:
+        app_url = os.environ.get("APP_URL", request.host_url.rstrip("/")).rstrip("/")
+        reset_link = f"{app_url}/?reset={reset_token}"
+        body = (
+            f"Hi {username},\n\n"
+            "The password for your Hnefatafl account was just changed.\n\n"
+            "If this was you, you can ignore this email.\n"
+            "If you did NOT make this change, use the link below (valid for 24 hours) "
+            "to regain access and set a new password:\n"
+            f"{reset_link}\n"
+        )
+        try:
+            send_email(email, "Hnefatafl - Your password was changed", body)
+            email_sent = True
+        except Exception as exc:
+            print(f"[EMAIL-ERROR] password change alert failed for {username}: {exc}", flush=True)
+
+    return jsonify({"ok": True, "emailSent": email_sent})
+
+
+@app.route("/api/profile/delete-request", methods=["POST"])
+def profile_delete_request():
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify({"error": "Not authenticated."}), 401
+    data = request.get_json(force=True) or {}
+    password = data.get("password") or ""
+
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, username, email, password_hash FROM users WHERE id = ?",
+            (uid,),
+        ).fetchone()
+        if not row or not check_password_hash(row["password_hash"], password):
+            return jsonify({"error": "Password is incorrect."}), 401
+        email = (row["email"] or "").strip()
+        if not email:
+            return jsonify({"error": "No email address is linked to this account."}), 400
+        username = row["username"]
+        conn.execute(
+            "UPDATE account_deletions SET used = 1 WHERE user_id = ? AND used = 0",
+            (uid,),
+        )
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+        expires_at = int(time.time()) + 3600
+        conn.execute(
+            "INSERT INTO account_deletions (user_id, token_hash, expires_at) VALUES (?, ?, ?)",
+            (uid, token_hash, expires_at),
+        )
+        conn.commit()
+
+    app_url = os.environ.get("APP_URL", request.host_url.rstrip("/")).rstrip("/")
+    confirm_link = f"{app_url}/?delete_account={raw_token}"
+    body = (
+        f"Hi {username},\n\n"
+        "We received a request to permanently delete your Hnefatafl account.\n"
+        "Your played games will remain visible to opponents as 'Deleted user', "
+        "while your profile, ratings, and friends list will be permanently removed.\n\n"
+        "Click the link below to confirm (valid for 1 hour):\n"
+        f"{confirm_link}\n\n"
+        "If you did not request this, you can safely ignore this email."
+    )
+    try:
+        send_email(email, "Hnefatafl - Confirm account deletion", body)
+    except Exception as exc:
+        with get_db() as conn:
+            conn.execute("DELETE FROM account_deletions WHERE token_hash = ?", (token_hash,))
+            conn.commit()
+        print(f"[EMAIL-ERROR] delete request failed for {username}: {exc}", flush=True)
+        return jsonify({"error": "Failed to send confirmation email."}), 500
+
+    return jsonify({
+        "ok": True,
+        "message": "Confirmation email sent. Check your inbox to complete deletion.",
+    })
+
+
+@app.route("/api/auth/delete-account/check", methods=["GET"])
+def auth_delete_account_check():
+    raw_token = (request.args.get("token") or "").strip()
+    if not raw_token:
+        return jsonify({"error": "Missing token."}), 400
+    token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+    now = int(time.time())
+    with get_db() as conn:
+        row = conn.execute(
+            """
+            SELECT d.expires_at, d.used, u.username
+            FROM account_deletions d
+            JOIN users u ON u.id = d.user_id
+            WHERE d.token_hash = ?
+            """,
+            (token_hash,),
+        ).fetchone()
+    if not row or row["used"] or row["expires_at"] < now:
+        return jsonify({"error": "Deletion link is invalid or expired."}), 400
+    return jsonify({"ok": True, "username": row["username"]})
+
+
+@app.route("/api/auth/delete-account", methods=["POST"])
+def auth_delete_account():
+    data = request.get_json(force=True) or {}
+    raw_token = (data.get("token") or "").strip()
+    if not raw_token:
+        return jsonify({"error": "Missing token."}), 400
+    token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+    now = int(time.time())
+
+    with get_db() as conn:
+        row = conn.execute(
+            """
+            SELECT d.id, d.user_id, d.expires_at, d.used, u.username
+            FROM account_deletions d
+            JOIN users u ON u.id = d.user_id
+            WHERE d.token_hash = ?
+            """,
+            (token_hash,),
+        ).fetchone()
+        if not row or row["used"] or row["expires_at"] < now:
+            return jsonify({"error": "Deletion link is invalid or expired."}), 400
+        uid = row["user_id"]
+        username = row["username"]
+        conn.execute("UPDATE account_deletions SET used = 1 WHERE id = ?", (row["id"],))
+        conn.execute("UPDATE games SET owner_id = NULL WHERE owner_id = ?", (uid,))
+        conn.execute(
+            "UPDATE games SET attackers_id = NULL, attackers_name = 'Deleted user' WHERE attackers_id = ?",
+            (uid,),
+        )
+        conn.execute(
+            "UPDATE games SET defenders_id = NULL, defenders_name = 'Deleted user' WHERE defenders_id = ?",
+            (uid,),
+        )
+        for table in (
+            "user_ratings",
+            "elo_history",
+            "user_mode_ratings",
+            "elo_mode_history",
+            "email_verifications",
+            "password_resets",
+            "account_deletions",
+        ):
+            conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))
+        conn.execute("DELETE FROM friends WHERE user_id = ? OR friend_id = ?", (uid, uid))
+        conn.execute("DELETE FROM users WHERE id = ?", (uid,))
+        conn.commit()
+
+    if session.get("user_id") == uid:
+        session.clear()
+    return jsonify({"ok": True, "username": username, "message": "Account permanently deleted."})
 
 
 @app.route("/api/friends", methods=["GET"])

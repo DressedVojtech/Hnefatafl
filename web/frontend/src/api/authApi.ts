@@ -273,3 +273,37 @@ export async function saveGameRecord(payload: SaveGamePayload): Promise<string |
   const data = await res.json();
   return data.id ?? null;
 }
+
+
+export async function requestAccountDeletion(password: string): Promise<string> {
+  const res = await fetch("/api/profile/delete-request", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to send confirmation email.");
+  return data.message || "Confirmation email sent.";
+}
+
+export async function checkDeleteAccountToken(token: string): Promise<string> {
+  const res = await fetch(`/api/auth/delete-account/check?token=${encodeURIComponent(token)}`, {
+    credentials: "include",
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Deletion link is invalid or expired.");
+  return data.username;
+}
+
+export async function confirmAccountDeletion(token: string): Promise<string> {
+  const res = await fetch("/api/auth/delete-account", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to delete account.");
+  return data.message || "Account permanently deleted.";
+}

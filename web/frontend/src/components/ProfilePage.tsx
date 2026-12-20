@@ -1,3 +1,4 @@
+import { DeleteAccountSection } from "./DeleteAccountSection";
 import { useEffect, useState } from "react";
 import {
   addFriend,
@@ -231,7 +232,7 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenRev
             {activeTab === "elo" && "Ratings & ELO progression per rule variant"}
             {activeTab === "history" && "Saved matches & shareable game reviews"}
             {activeTab === "friends" && "Manage friends & pending requests"}
-            {activeTab === "password" && "Update account password"}
+            {activeTab === "password" && "Profile management"}
           </p>
         </div>
         <button className="btn btn-small" onClick={onBack}>Back</button>
@@ -418,6 +419,7 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenRev
       )}
 
       {activeTab === "password" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <form onSubmit={handleChangePw} style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 380 }}>
           <label className="field">
             <span>Current password</span>
@@ -429,6 +431,9 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenRev
           </label>
           <button className="btn btn-primary" type="submit">Update Password</button>
         </form>
+          <p style={{ margin: 0, fontSize: 12, color: "#a8a29e" }}>Changing your password sends a security alert email with a 24-hour recovery link.</p>
+          <DeleteAccountSection />
+        </div>
       )}
     </div>
   );

@@ -65,7 +65,7 @@ export function AppSidebar({
             id: "friends",
             label: incomingFriendsCount > 0 ? `Friends (${incomingFriendsCount})` : "Friends",
           },
-          { id: "password", label: "Change Password" },
+          { id: "password", label: "Profile Management" },
         ],
       },
       {
