@@ -445,7 +445,8 @@ export function App() {
           </main>
 
           <Sidebar
-            variantLabel={`${config.rules}${config.mode === "online-random" ? (config.rated ? " · Rated" : " · Casual") : ""}`}
+            variantTitle={config.rules.replace("_", " ")}
+            matchSubtitle={`${config.rated ? "Rated" : "Casual"} · ${config.timeSec === 0 ? "Unlimited" : `${config.timeSec / 60} min`}`}
             statusText={
               isReviewMode && displayState
                 ? `Review | Eval ${displayState.evalScore} | Best: ${displayState.bestMove ?? "none"}`
@@ -458,8 +459,11 @@ export function App() {
             isReviewMode={isReviewMode}
             isGameEnded={isGameEnded}
             isBotVsBot={config.mode === "bot-vs-bot"}
+            isCasual={!config.rated}
             botPaused={botPaused}
-            onSetup={() => {
+            onAbandon={() => {
+              if (!isGameEnded && !confirm("Abandon this game?")) return;
+              if (!isGameEnded && isOnline) socket.resign();
               socket.cancelMatchmaking();
               setLoadingText(null);
               setScreen("setup");
@@ -473,14 +477,15 @@ export function App() {
               else finishGame("Resigned", "Match ended by resignation.");
             }}
             onToggleBot={() => setBotPaused((p) => !p)}
-            onUndo={() => {
+            onOfferTakeback={() => {
               if (isOnline || !moves.length) return;
               const next = moves.slice(0, -1);
               setMoves(next);
+              setMoveNotations((prev) => prev.slice(0, next.length));
               setGameOver(null);
               loadState(next, config);
             }}
-            onReset={() => handleStart(config)}
+            onRematch={() => handleStart(config)}
             onJumpPly={(ply) => setReviewPly(Math.max(0, Math.min(reviewPositions.length - 1, ply)))}
           />
         </section>
