@@ -1411,7 +1411,7 @@ def api_users_search():
             """
             SELECT id, username, elo, wins, losses, draws
             FROM users
-            WHERE username LIKE ? ESCAPE '\'
+            WHERE LOWER(username) LIKE LOWER(?) ESCAPE '\'
             ORDER BY username ASC
             LIMIT 15
             """,
@@ -1425,7 +1425,7 @@ def api_user_profile(username: str):
     uname = (username or "").strip()
     with get_db() as conn:
         row = conn.execute(
-            "SELECT id FROM users WHERE username = ?",
+            "SELECT id FROM users WHERE LOWER(username) = LOWER(?)",
             (uname,),
         ).fetchone()
         if not row:
