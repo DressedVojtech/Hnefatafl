@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { GameState } from "../../types/game";
 import { ArrowOverlay } from "./ArrowOverlay";
 
@@ -16,6 +17,12 @@ interface Props {
   onSquareMouseUp: (sq: string, button: number) => void;
 }
 
+function sqToRC(sq: string, size: number): [number, number] {
+  const c = FILES.indexOf(sq[0]);
+  const r = size - parseInt(sq.slice(1), 10);
+  return [r, c];
+}
+
 export function Board({
   state,
   lastMove,
@@ -31,6 +38,39 @@ export function Board({
   const size = state.board.length || 11;
   const lastIdx = size - 1;
   const midIdx = Math.floor(size / 2);
+
+  const [anim, setAnim] = useState<{
+    from: string;
+    to: string;
+    piece: string;
+    dx: number;
+    dy: number;
+    started: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!lastMove || isReviewMode) return;
+    const [from, to] = lastMove.split("-");
+    if (!from || !to) return;
+    const [r1, c1] = sqToRC(from, size);
+    const [r2, c2] = sqToRC(to, size);
+    const piece = state.board[r2]?.[c2];
+    if (piece !== "X" && piece !== "O" && piece !== "K") return;
+
+    const dx = (c2 - c1) * 100;
+    const dy = (r2 - r1) * 100;
+    setAnim({ from, to, piece, dx, dy, started: false });
+
+    const raf = requestAnimationFrame(() => {
+      setAnim((prev) => (prev && prev.to === to ? { ...prev, started: true } : prev));
+    });
+    const timer = setTimeout(() => setAnim(null), 220);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+    };
+  }, [lastMove, isReviewMode, size, state.board]);
 
   const [lastFrom, lastTo] = lastMove ? lastMove.split("-") : [null, null];
   const [preFrom, preTo] = premove ? premove.split("-") : [null, null];
@@ -49,7 +89,8 @@ export function Board({
         className="board"
         style={{
           gridTemplateColumns: `repeat(${size}, 1fr)`,
-          gridTemplateRows: `repeat(${size}, 1fr)`
+          gridTemplateRows: `repeat(${size}, 1fr)`,
+          position: "relative"
         }}
       >
         {state.board.map((row, r) =>
@@ -74,8 +115,8 @@ export function Board({
               .filter(Boolean)
               .join(" ");
 
-            // Pouze X, O a K jsou figurky (vyřeší žluté žetony v rozích!)
             const isPiece = cell === "X" || cell === "O" || cell === "K";
+            const hideForAnim = anim?.to === sq;
 
             return (
               <div
@@ -93,7 +134,7 @@ export function Board({
                 {c === 0 && <span className="coord-rank">{size - r}</span>}
                 {r === lastIdx && <span className="coord-file">{FILES[c]}</span>}
                 {isTarget && <div className="move-dot" />}
-                {isPiece && (
+                {isPiece && !hideForAnim && (
                   <div
                     className={`piece ${
                       cell === "X" ? "attacker" : cell === "O" ? "defender" : "king"
@@ -106,6 +147,37 @@ export function Board({
             );
           })
         )}
+
+        {anim && (() => {
+          const [r1, c1] = sqToRC(anim.from, size);
+          const pct = 100 / size;
+          return (
+            <div
+              style={{
+                position: "absolute",
+                top: `${r1 * pct}%`,
+                left: `${c1 * pct}%`,
+                width: `${pct}%`,
+                height: `${pct}%`,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                pointerEvents: "none",
+                zIndex: 10,
+                transform: anim.started ? `translate(${anim.dx}%, ${anim.dy}%)` : "translate(0%, 0%)",
+                transition: "transform 180ms ease-out"
+              }}
+            >
+              <div
+                className={`piece ${
+                  anim.piece === "X" ? "attacker" : anim.piece === "O" ? "defender" : "king"
+                }`}
+              >
+                {anim.piece === "K" ? "♔" : ""}
+              </div>
+            </div>
+          );
+        })()}
       </div>
       <ArrowOverlay
         boardSize={size}

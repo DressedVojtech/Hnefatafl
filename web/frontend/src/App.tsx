@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentUser, logoutUser, type AuthUser } from "./api/authApi";
 import { analyzePosition, fetchGameReview, fetchState } from "./api/engineApi";
 import { AccountBar } from "./components/AccountBar";
@@ -72,6 +72,13 @@ export function App() {
   const [onlinePlayers, setOnlinePlayers] = useState<{ attackers: PlayerInfo; defenders: PlayerInfo } | null>(null);
 
   const { arrows, onSquareMouseDown, onSquareMouseUp, clearArrows } = useBoardArrows();
+  const movesBarRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (movesBarRef.current) {
+      movesBarRef.current.scrollLeft = movesBarRef.current.scrollWidth;
+    }
+  }, [moves.length, reviewPly]);
 
   const refreshUser = useCallback(() => {
     getCurrentUser().then(setUser).catch(() => {});
@@ -154,8 +161,14 @@ export function App() {
     if (!isBotTurn || !config || isThinking) return;
     setIsThinking(true);
     setStatusText("Bot is thinking...");
+    const minThinkMs = 650 + Math.floor(Math.random() * 700);
+    const startTs = Date.now();
     analyzePosition(moves, config.rules, config.customRules, config.depth, config.noise)
-      .then((res) => {
+      .then(async (res) => {
+        const elapsed = Date.now() - startTs;
+        if (elapsed < minThinkMs) {
+          await new Promise((resolve) => setTimeout(resolve, minThinkMs - elapsed));
+        }
         setStatusText("Game in progress.");
         if (res.bestMove && !botPaused && !isReviewMode) {
           const next = [...moves, res.bestMove];
@@ -303,9 +316,13 @@ export function App() {
 
               {/* Scrollovatelný bar s tahy nad herní deskou */}
               <div
+                ref={movesBarRef}
                 style={{
                   display: "flex",
                   gap: 8,
+                  width: 0,
+                  minWidth: "100%",
+                  boxSizing: "border-box",
                   overflowX: "auto",
                   whiteSpace: "nowrap",
                   padding: "6px 10px",
