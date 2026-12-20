@@ -1,4 +1,15 @@
 import { DeleteAccountSection } from "./DeleteAccountSection";
+import {
+  GUEST_STORAGE_EVENT,
+  buildGuestAuthUser,
+  clearGuestData,
+  deleteGuestGame,
+  getGuestConsent,
+  getGuestEloHistory,
+  getGuestGames,
+  getGuestRatingsForRules,
+  setGuestConsent,
+} from "../utils/guestElo";
 import { useEffect, useState } from "react";
 import {
   addFriend,
@@ -23,6 +34,7 @@ interface Props {
   targetUsername?: string | null;
   activeTab: ProfileTab;
   onBack: () => void;
+  onOpenAuth?: () => void;
   onOpenReview?: (gameId: string) => void;
   onOpenPlayerProfile?: (username: string) => void;
   onFriendsCountChange?: (incomingCount: number) => void;
@@ -84,8 +96,10 @@ function EloChart({ points }: { points: EloHistoryPoint[] }) {
   );
 }
 
-export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenReview, onOpenPlayerProfile, onFriendsCountChange }: Props) {
+export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenAuth, onOpenReview, onOpenPlayerProfile, onFriendsCountChange }: Props) {
   const isViewingOther = Boolean(targetUsername && (!user || targetUsername.toLowerCase() !== user?.username.toLowerCase()));
+  const isGuest = !user && !isViewingOther;
+  const [guestVersion, setGuestVersion] = useState(0);
   const [publicUser, setPublicUser] = useState<AuthUser | null>(null);
   const [relation, setRelation] = useState<FriendRelation>("self");
   const [notFound, setNotFound] = useState(false);
@@ -132,26 +146,45 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenRev
   };
 
   useEffect(() => {
+    const bump = () => setGuestVersion((v) => v + 1);
+    window.addEventListener(GUEST_STORAGE_EVENT, bump);
+    window.addEventListener("storage", bump);
+    return () => {
+      window.removeEventListener(GUEST_STORAGE_EVENT, bump);
+      window.removeEventListener("storage", bump);
+    };
+  }, []);
+
+  useEffect(() => {
     if (isViewingOther && targetUsername) {
       reloadPublicProfile();
+    } else if (isGuest) {
+      setNotFound(false);
+      setPublicUser(null);
+      setGames(getGuestGames());
     } else {
       setNotFound(false);
       setPublicUser(null);
       if (!user) return;
       loadFriends();
-      if (user) if (user) getGameHistory().then(setGames).catch(() => {});
+      getGameHistory().then(setGames).catch(() => {});
     }
-  }, [isViewingOther, targetUsername, user?.id]);
+  }, [isViewingOther, targetUsername, user?.id, isGuest, guestVersion]);
 
   useEffect(() => {
     setMsg(null);
   }, [activeTab]);
 
   useEffect(() => {
-    if (activeTab === "elo") {
+    if (activeTab !== "elo") return;
+    if (isGuest) {
+      setHistory(getGuestEloHistory(selectedRules));
+    } else if (user && !isViewingOther) {
       getEloHistory(selectedRules).then(setHistory).catch(() => {});
+    } else {
+      setHistory({});
     }
-  }, [selectedRules, activeTab]);
+  }, [selectedRules, activeTab, isGuest, isViewingOther, user?.id, guestVersion]);
 
   const handleAddFriend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -194,7 +227,10 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenRev
     }
   };
 
-  const displayedUser = isViewingOther ? publicUser : user;
+  const guestConsent = getGuestConsent();
+  const guestUser = isGuest ? buildGuestAuthUser(selectedRules) : null;
+  const guestRatings = isGuest ? getGuestRatingsForRules(selectedRules) : null;
+  const displayedUser = isViewingOther ? publicUser : isGuest ? guestUser : user;
   const handleRelationAdd = async () => {
     if (!displayedUser) return;
     setMsg(null);
@@ -229,10 +265,10 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenRev
         <div>
           <h1 style={{ margin: 0, fontSize: 26 }}>{displayedUser?.username ?? targetUsername ?? ""}</h1>
           <p style={{ margin: "4px 0 0", color: "#a8a29e", fontSize: 14 }}>
-            {activeTab === "elo" && "Ratings & ELO progression per rule variant"}
-            {activeTab === "history" && "Saved matches & shareable game reviews"}
-            {activeTab === "friends" && "Manage friends & pending requests"}
-            {activeTab === "password" && "Profile management"}
+            {activeTab === "elo" && (isGuest ? "Local Guest ratings & ELO progression (stored in this browser)" : "Ratings & ELO progression per rule variant")}
+            {activeTab === "history" && (isGuest ? "Locally saved Guest matches on this device" : "Saved matches & shareable game reviews")}
+            {activeTab === "friends" && (isGuest ? "Friends require a registered account" : "Manage friends & pending requests")}
+            {activeTab === "password" && (isGuest ? "Guest profile & local storage settings" : "Profile management")}
           </p>
         </div>
         <button className="btn btn-small" onClick={onBack}>Back</button>
@@ -269,7 +305,7 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenRev
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 12, marginBottom: 20 }}>
             {TC_LABELS.map((tc) => {
-              const r = displayedUser?.ratings?.[tc.key] ?? { elo: 1200, wins: 0, draws: 0, losses: 0 };
+              const r = isGuest && guestRatings ? guestRatings[tc.key] : (displayedUser?.ratings?.[tc.key] ?? { elo: 1200, wins: 0, draws: 0, losses: 0 });
               const active = selectedTc === tc.key;
               return (
                 <button
@@ -303,8 +339,24 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenRev
       {activeTab === "history" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {games.length === 0 ? (
-            <div style={{ color: "#9ca3af", padding: 32, textAlign: "center", background: "#191715", borderRadius: 8, border: "1px solid #33302b" }}>
-              No saved games yet.
+            <div style={{ color: "#9ca3af", padding: 32, textAlign: "center", background: "#191715", borderRadius: 8, border: "1px solid #33302b", display: "flex", flexDirection: "column", gap: 12, alignItems: "center" }}>
+              {isGuest && guestConsent !== "accepted" ? (
+                <>
+                  <span>Local saving is currently disabled, so Guest games are not being recorded.</span>
+                  <button
+                    type="button"
+                    className="btn btn-small btn-primary"
+                    onClick={() => {
+                      setGuestConsent("accepted");
+                      setMsg({ text: "Local Guest stats saving enabled.", err: false });
+                    }}
+                  >
+                    Enable local saving
+                  </button>
+                </>
+              ) : (
+                <span>{isGuest ? "No saved local Guest games yet." : "No saved games yet."}</span>
+              )}
             </div>
           ) : (
             games.map((g) => (
@@ -330,19 +382,38 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenRev
                     {g.rules} · {g.time_sec === 0 ? "Unlimited" : `${g.time_sec / 60} min`} · {g.result.replace("_", " ")} · {new Date(g.created_at).toLocaleString()}
                   </div>
                 </div>
-                <div style={{ display: "flex", gap: 8 }}>
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  {g.id.startsWith("local-") && (
+                    <span style={{ fontSize: 11, color: "#a8a29e", border: "1px solid #3c3934", borderRadius: 5, padding: "2px 6px" }}>
+                      Local
+                    </span>
+                  )}
                   <button
                     className="btn btn-small btn-primary"
                     onClick={() => {
                       if (onOpenReview) onOpenReview(g.id);
-                      else window.location.href = `/game-review/${g.id}`;
+                      else if (g.id.startsWith("local-")) {
+                        setMsg({ text: "Local game review is not wired yet.", err: false });
+                      } else window.location.href = `/game-review/${g.id}`;
                     }}
                   >
                     Review
                   </button>
-                  <button className="btn btn-small" onClick={() => copyShareLink(g.id)}>
-                    Copy Link
-                  </button>
+                  {g.id.startsWith("local-") ? (
+                    <button
+                      className="btn btn-small"
+                      onClick={() => {
+                        deleteGuestGame(g.id);
+                        setMsg({ text: "Local game removed.", err: false });
+                      }}
+                    >
+                      Delete
+                    </button>
+                  ) : (
+                    <button className="btn btn-small" onClick={() => copyShareLink(g.id)}>
+                      Copy Link
+                    </button>
+                  )}
                 </div>
               </div>
             ))
@@ -350,7 +421,20 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenRev
         </div>
       )}
 
-      {activeTab === "friends" && (
+      {activeTab === "friends" && isGuest && (
+        <div style={{ maxWidth: 520, padding: 20, background: "#191715", border: "1px solid #33302b", borderRadius: 10, display: "flex", flexDirection: "column", gap: 12 }}>
+          <p style={{ margin: 0, color: "#d6d3cd", fontSize: 14, lineHeight: 1.5 }}>
+            Adding friends and challenging them directly requires an account.
+          </p>
+          {onOpenAuth && (
+            <button type="button" className="btn btn-small btn-primary" style={{ alignSelf: "flex-start" }} onClick={onOpenAuth}>
+              Sign in / Register
+            </button>
+          )}
+        </div>
+      )}
+
+      {activeTab === "friends" && !isGuest && (
         <div style={{ display: "flex", flexDirection: "column", gap: 18, maxWidth: 680 }}>
           <form onSubmit={handleAddFriend} style={{ display: "flex", gap: 8 }}>
             <input
@@ -418,7 +502,64 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenRev
         </div>
       )}
 
-      {activeTab === "password" && (
+      {activeTab === "password" && isGuest && (
+        <div style={{ maxWidth: 560, display: "flex", flexDirection: "column", gap: 16 }}>
+          <section style={{ padding: 18, background: "#191715", border: "1px solid #33302b", borderRadius: 10, display: "flex", flexDirection: "column", gap: 12 }}>
+            <h3 style={{ margin: 0, fontSize: 16 }}>Local Storage & Cookies</h3>
+            <div style={{ fontSize: 13.5, color: "#d6d3cd", lineHeight: 1.5 }}>
+              Status:{" "}
+              <strong style={{ color: guestConsent === "accepted" ? "#a3e635" : guestConsent === "declined" ? "#fca5a5" : "#d6d3cd" }}>
+                {guestConsent === "accepted"
+                  ? "Enabled (saving Guest ELO & history locally)"
+                  : guestConsent === "declined"
+                    ? "Disabled (not saving new stats)"
+                    : "Not chosen yet"}
+              </strong>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button
+                type="button"
+                className={`btn btn-small ${guestConsent !== "accepted" ? "btn-primary" : ""}`}
+                onClick={() => {
+                  const next = guestConsent === "accepted" ? "declined" : "accepted";
+                  setGuestConsent(next);
+                  setMsg({
+                    text: next === "accepted" ? "Local Guest stats saving enabled." : "Local Guest stats saving paused.",
+                    err: false,
+                  });
+                }}
+              >
+                {guestConsent === "accepted" ? "Pause local saving" : "Enable local saving"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-small"
+                onClick={() => {
+                  if (!confirm("Delete all locally saved Guest ELO and game history?")) return;
+                  clearGuestData();
+                  setMsg({ text: "Local Guest data cleared.", err: false });
+                }}
+              >
+                Clear local Guest data
+              </button>
+            </div>
+          </section>
+
+          <section style={{ padding: 18, background: "#191715", border: "1px solid #33302b", borderRadius: 10, display: "flex", flexDirection: "column", gap: 10 }}>
+            <h3 style={{ margin: 0, fontSize: 16 }}>Sync Across Devices</h3>
+            <p style={{ margin: 0, fontSize: 13.5, color: "#a8a29e", lineHeight: 1.5 }}>
+              Create an account to play rated matches, keep friends, and access your full match history from anywhere.
+            </p>
+            {onOpenAuth && (
+              <button type="button" className="btn btn-small btn-primary" style={{ alignSelf: "flex-start" }} onClick={onOpenAuth}>
+                Sign in / Register
+              </button>
+            )}
+          </section>
+        </div>
+      )}
+
+      {activeTab === "password" && !isGuest && (
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <form onSubmit={handleChangePw} style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 380 }}>
           <label className="field">

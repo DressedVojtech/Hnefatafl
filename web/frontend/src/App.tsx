@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentUser, logoutUser, type AuthUser } from "./api/authApi";
 import { analyzePosition, fetchGameReview, fetchState } from "./api/engineApi";
 import { AccountBar } from "./components/AccountBar";
+import { GuestConsentBanner } from "./components/GuestConsentBanner";
 import { AppSidebar, type NavSection, type PlaySub, type ProfileSub } from "./components/AppSidebar";
 import { Board } from "./components/Board/Board";
 import { EvalBar } from "./components/Board/EvalBar";
@@ -448,6 +449,7 @@ export function App() {
 
   return (
     <>
+      <GuestConsentBanner isGuest={!user} />
       <div style={{ display: "flex", width: "100vw", height: "100dvh", overflow: "hidden", background: "#141312" }}>
         <AppSidebar
           isOpen={sidebarOpen}
@@ -467,10 +469,6 @@ export function App() {
           }}
           onSelectProfile={(sub) => {
             setProfileTarget(null);
-            if (!user) {
-              setAuthOpen(true);
-              return;
-            }
             if (sub) setProfileSub(sub);
             if (screen !== "profile") setPrevScreen(screen);
             setNavSection("profile");
@@ -479,10 +477,6 @@ export function App() {
             navigate("/player");
           }}
           onSelectHistory={() => {
-            if (!user) {
-              setAuthOpen(true);
-              return;
-            }
             setProfileTarget(null);
             setNavSection("history");
             setIsReviewMode(false);
@@ -511,6 +505,7 @@ export function App() {
             user={user}
             onOpenAuth={() => setAuthOpen(true)}
             onOpenProfile={() => {
+              setProfileTarget(null);
               if (screen !== "profile") setPrevScreen(screen);
               setNavSection("profile");
               setProfileSub("elo");
@@ -533,12 +528,13 @@ export function App() {
             setScreen("setup");
           }}
         />
-      ) : screen === "profile" && (user || profileTarget) ? (
+      ) : screen === "profile" ? (
         <ProfilePage
           user={user}
           targetUsername={profileTarget}
           activeTab={(navSection === "history" ? "history" : profileSub) as ProfileTab}
           onBack={() => { setNavSection("play"); setScreen(prevScreen); navigate("/"); }}
+          onOpenAuth={() => setAuthOpen(true)}
           onOpenPlayerProfile={openPlayerProfile}
           onFriendsCountChange={setIncomingFriendsCount}
         />
