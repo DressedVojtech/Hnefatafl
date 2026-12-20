@@ -13,14 +13,16 @@ socketio = SocketIO(app, cors_allowed_origins="*")
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENGINE_PATH = os.path.join(BASE_DIR, "build", "hnefatafl_engine")
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hnefatafl.db")
+DB_PATH = os.environ.get("DB_PATH", os.path.join(BASE_DIR, "data", "hnefatafl.db"))
 
-waiting_queue: dict[str, str] = {}   # rules -> waiting sid
-games: dict[str, dict] = {}          # room_id -> game state
-sid_to_room: dict[str, str] = {}     # sid -> room_id
+# waiting_queue[(rules, is_rated)] = [{"sid": ..., "user_id": ..., "username": ..., "elo": ...}, ...]
+waiting_queue: dict[tuple[str, bool], list[dict]] = {}
+games: dict[str, dict] = {}
+sid_to_room: dict[str, str] = {}
 
 
 def get_db():
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
@@ -34,7 +36,34 @@ def init_db():
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 username TEXT UNIQUE NOT NULL,
                 password_hash TEXT NOT NULL,
+                elo INTEGER NOT NULL DEFAULT 1200,
+                wins INTEGER NOT NULL DEFAULT 0,
+                losses INTEGER NOT NULL DEFAULT 0,
+                draws INTEGER NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        # Bezpečná migrace pro starší DB bez ELO sloupců
+        cols = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
+        for col, ddl in [
+            ("elo", "INTEGER NOT NULL DEFAULT 1200"),
+            ("wins", "INTEGER NOT NULL DEFAULT 0"),
+            ("losses", "INTEGER NOT NULL DEFAULT 0"),
+            ("draws", "INTEGER NOT NULL DEFAULT 0"),
+        ]:
+            if col not in cols:
+                conn.execute(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS friends (
+                user_id INTEGER NOT NULL,
+                friend_id INTEGER NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (user_id, friend_id),
+                FOREIGN KEY (user_id) REFERENCES users(id),
+                FOREIGN KEY (friend_id) REFERENCES users(id)
             )
             """
         )
@@ -42,6 +71,41 @@ def init_db():
 
 
 init_db()
+
+
+def update_elo(att_id: int | None, def_id: int | None, outcome: str):
+    """outcome: 'attackers_win' | 'defenders_win' | 'draw'"""
+    if not att_id or not def_id:
+        return
+    k = 32
+    with get_db() as conn:
+        att = conn.execute("SELECT id, elo FROM users WHERE id = ?", (att_id,)).fetchone()
+        dfn = conn.execute("SELECT id, elo FROM users WHERE id = ?", (def_id,)).fetchone()
+        if not att or not dfn:
+            return
+
+        r_a, r_d = att["elo"], dfn["elo"]
+        e_a = 1.0 / (1.0 + 10.0 ** ((r_d - r_a) / 400.0))
+        e_d = 1.0 - e_a
+
+        if outcome == "attackers_win":
+            s_a, s_d = 1.0, 0.0
+            conn.execute("UPDATE users SET wins = wins + 1 WHERE id = ?", (att_id,))
+            conn.execute("UPDATE users SET losses = losses + 1 WHERE id = ?", (def_id,))
+        elif outcome == "defenders_win":
+            s_a, s_d = 0.0, 1.0
+            conn.execute("UPDATE users SET losses = losses + 1 WHERE id = ?", (att_id,))
+            conn.execute("UPDATE users SET wins = wins + 1 WHERE id = ?", (def_id,))
+        else:
+            s_a, s_d = 0.5, 0.5
+            conn.execute("UPDATE users SET draws = draws + 1 WHERE id = ?", (att_id,))
+            conn.execute("UPDATE users SET draws = draws + 1 WHERE id = ?", (def_id,))
+
+        new_a = max(100, round(r_a + k * (s_a - e_a)))
+        new_d = max(100, round(r_d + k * (s_d - e_d)))
+        conn.execute("UPDATE users SET elo = ? WHERE id = ?", (new_a, att_id))
+        conn.execute("UPDATE users SET elo = ? WHERE id = ?", (new_d, def_id))
+        conn.commit()
 
 
 def build_rules_command(rules: str, custom_rules: dict | None = None) -> str:
@@ -168,15 +232,26 @@ def parse_engine_state(
     return parse_single_block(output.strip().splitlines())
 
 
-# --- AUTH API (SQLite + Werkzeug password hashing) ---
+def get_user_dict(user_id: int) -> dict | None:
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, username, elo, wins, losses, draws, created_at FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+    if not row:
+        return None
+    return dict(row)
+
+
+# --- AUTH & PROFILE API ---
 
 @app.route("/api/auth/me", methods=["GET"])
 def auth_me():
     uid = session.get("user_id")
-    username = session.get("username")
-    if not uid or not username:
+    if not uid:
         return jsonify({"user": None})
-    return jsonify({"user": {"id": uid, "username": username}})
+    user = get_user_dict(uid)
+    return jsonify({"user": user})
 
 
 @app.route("/api/auth/register", methods=["POST"])
@@ -204,7 +279,7 @@ def auth_register():
 
     session["user_id"] = user_id
     session["username"] = username
-    return jsonify({"user": {"id": user_id, "username": username}}), 201
+    return jsonify({"user": get_user_dict(user_id)}), 201
 
 
 @app.route("/api/auth/login", methods=["POST"])
@@ -224,12 +299,90 @@ def auth_login():
 
     session["user_id"] = row["id"]
     session["username"] = row["username"]
-    return jsonify({"user": {"id": row["id"], "username": row["username"]}})
+    return jsonify({"user": get_user_dict(row["id"])})
 
 
 @app.route("/api/auth/logout", methods=["POST"])
 def auth_logout():
     session.clear()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/profile/password", methods=["POST"])
+def profile_change_password():
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify({"error": "Not authenticated."}), 401
+
+    data = request.get_json(force=True) or {}
+    old_pw = data.get("oldPassword") or ""
+    new_pw = data.get("newPassword") or ""
+    if len(new_pw) < 4:
+        return jsonify({"error": "New password must be at least 4 characters."}), 400
+
+    with get_db() as conn:
+        row = conn.execute("SELECT password_hash FROM users WHERE id = ?", (uid,)).fetchone()
+        if not row or not check_password_hash(row["password_hash"], old_pw):
+            return jsonify({"error": "Current password is incorrect."}), 401
+        conn.execute(
+            "UPDATE users SET password_hash = ? WHERE id = ?",
+            (generate_password_hash(new_pw), uid),
+        )
+        conn.commit()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/friends", methods=["GET"])
+def friends_list():
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify({"error": "Not authenticated."}), 401
+    with get_db() as conn:
+        rows = conn.execute(
+            """
+            SELECT u.id, u.username, u.elo, u.wins, u.losses, u.draws
+            FROM friends f
+            JOIN users u ON u.id = f.friend_id
+            WHERE f.user_id = ?
+            ORDER BY u.username ASC
+            """,
+            (uid,),
+        ).fetchall()
+    return jsonify({"friends": [dict(r) for r in rows]})
+
+
+@app.route("/api/friends/add", methods=["POST"])
+def friends_add():
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify({"error": "Not authenticated."}), 401
+    data = request.get_json(force=True) or {}
+    username = (data.get("username") or "").strip()
+
+    with get_db() as conn:
+        target = conn.execute("SELECT id, username FROM users WHERE username = ?", (username,)).fetchone()
+        if not target:
+            return jsonify({"error": "User not found."}), 404
+        if target["id"] == uid:
+            return jsonify({"error": "You cannot add yourself."}), 400
+        conn.execute(
+            "INSERT OR IGNORE INTO friends (user_id, friend_id) VALUES (?, ?)",
+            (uid, target["id"]),
+        )
+        conn.commit()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/friends/remove", methods=["POST"])
+def friends_remove():
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify({"error": "Not authenticated."}), 401
+    data = request.get_json(force=True) or {}
+    friend_id = data.get("friendId")
+    with get_db() as conn:
+        conn.execute("DELETE FROM friends WHERE user_id = ? AND friend_id = ?", (uid, friend_id))
+        conn.commit()
     return jsonify({"ok": True})
 
 
@@ -297,67 +450,92 @@ def api_review():
         return jsonify({"error": str(e)}), 500
 
 
-# --- WEBSOCKET ONLINE MATCHMAKING ---
+# --- WEBSOCKET ONLINE MATCHMAKING (ELO-closest) ---
 
 def remove_from_queues(sid: str):
-    for key in [k for k, v in waiting_queue.items() if v == sid]:
-        del waiting_queue[key]
+    for key in list(waiting_queue.keys()):
+        waiting_queue[key] = [p for p in waiting_queue[key] if p["sid"] != sid]
+        if not waiting_queue[key]:
+            del waiting_queue[key]
 
 
 @socketio.on("find_match")
 def on_find_match(data):
     sid = request.sid
-    rules = (data or {}).get("rules", "copenhagen")
+    data = data or {}
+    rules = data.get("rules", "copenhagen")
+    is_rated = bool(data.get("rated", False))
+
     if rules == "custom":
         emit("match_error", {"error": "Custom rules are not supported in random matchmaking."})
         return
 
+    uid = session.get("user_id")
+    user = get_user_dict(uid) if uid else None
+    if is_rated and not user:
+        emit("match_error", {"error": "Please sign in to play Rated matches."})
+        return
+
+    player = {
+        "sid": sid,
+        "user_id": user["id"] if user else None,
+        "username": user["username"] if user else "Guest",
+        "elo": user["elo"] if user else 1200,
+    }
+
     remove_from_queues(sid)
+    key = (rules, is_rated)
+    candidates = [p for p in waiting_queue.get(key, []) if p["sid"] != sid]
 
-    if rules in waiting_queue and waiting_queue[rules] != sid:
-        opponent_sid = waiting_queue.pop(rules)
+    if candidates:
+        # Vyber soupeře s nejbližším ELO
+        candidates.sort(key=lambda p: abs(p["elo"] - player["elo"]))
+        opponent = candidates[0]
+        waiting_queue[key] = [p for p in waiting_queue[key] if p["sid"] != opponent["sid"]]
+        if not waiting_queue[key]:
+            del waiting_queue[key]
+
         room_id = str(uuid.uuid4())[:8]
-
         if random.random() < 0.5:
-            att_sid, def_sid = sid, opponent_sid
+            att, dfn = player, opponent
         else:
-            att_sid, def_sid = opponent_sid, sid
+            att, dfn = opponent, player
 
         initial_state = parse_engine_state([], rules=rules, depth=None)
-
         games[room_id] = {
             "room_id": room_id,
             "rules": rules,
+            "rated": is_rated,
             "moves": [],
-            "attackers_sid": att_sid,
-            "defenders_sid": def_sid,
+            "attackers": att,
+            "defenders": dfn,
             "state": initial_state,
             "finished": False,
         }
-        sid_to_room[att_sid] = room_id
-        sid_to_room[def_sid] = room_id
+        sid_to_room[att["sid"]] = room_id
+        sid_to_room[dfn["sid"]] = room_id
 
-        join_room(room_id, sid=att_sid)
-        join_room(room_id, sid=def_sid)
+        join_room(room_id, sid=att["sid"])
+        join_room(room_id, sid=dfn["sid"])
 
-        socketio.emit("match_found", {
-            "roomId": room_id,
-            "rules": rules,
-            "side": "attackers",
-            "state": initial_state,
-            "moves": [],
-        }, to=att_sid)
+        players_payload = {
+            "attackers": {"username": att["username"], "elo": att["elo"]},
+            "defenders": {"username": dfn["username"], "elo": dfn["elo"]},
+        }
 
-        socketio.emit("match_found", {
-            "roomId": room_id,
-            "rules": rules,
-            "side": "defenders",
-            "state": initial_state,
-            "moves": [],
-        }, to=def_sid)
+        for p_obj, side_name in ((att, "attackers"), (dfn, "defenders")):
+            socketio.emit("match_found", {
+                "roomId": room_id,
+                "rules": rules,
+                "rated": is_rated,
+                "side": side_name,
+                "players": players_payload,
+                "state": initial_state,
+                "moves": [],
+            }, to=p_obj["sid"])
     else:
-        waiting_queue[rules] = sid
-        emit("waiting_for_opponent", {"rules": rules})
+        waiting_queue.setdefault(key, []).append(player)
+        emit("waiting_for_opponent", {"rules": rules, "rated": is_rated})
 
 
 @socketio.on("cancel_matchmaking")
@@ -380,7 +558,7 @@ def on_online_move(data):
     move_str = (data or {}).get("move", "")
     state = game["state"]
     expected_sid = (
-        game["attackers_sid"] if state["sideToMove"] == "attackers" else game["defenders_sid"]
+        game["attackers"]["sid"] if state["sideToMove"] == "attackers" else game["defenders"]["sid"]
     )
     if sid != expected_sid:
         emit("move_rejected", {"reason": "Not your turn"})
@@ -396,6 +574,8 @@ def on_online_move(data):
 
     if new_state["result"] != "ongoing":
         game["finished"] = True
+        if game["rated"] and new_state["result"] in ("attackers_win", "defenders_win", "draw"):
+            update_elo(game["attackers"]["user_id"], game["defenders"]["user_id"], new_state["result"])
 
     socketio.emit("game_update", {
         "moves": game["moves"],
@@ -416,7 +596,10 @@ def on_online_resign():
         return
 
     game["finished"] = True
-    winner = "defenders" if sid == game["attackers_sid"] else "attackers"
+    winner = "defenders" if sid == game["attackers"]["sid"] else "attackers"
+    if game["rated"]:
+        update_elo(game["attackers"]["user_id"], game["defenders"]["user_id"], f"{winner}_win")
+
     socketio.emit("game_over_online", {
         "winner": winner,
         "reason": "Opponent resigned.",
@@ -432,7 +615,9 @@ def on_disconnect():
         game = games[room_id]
         if not game["finished"]:
             game["finished"] = True
-            winner = "defenders" if sid == game["attackers_sid"] else "attackers"
+            winner = "defenders" if sid == game["attackers"]["sid"] else "attackers"
+            if game["rated"]:
+                update_elo(game["attackers"]["user_id"], game["defenders"]["user_id"], f"{winner}_win")
             socketio.emit("game_over_online", {
                 "winner": winner,
                 "reason": "Opponent disconnected.",

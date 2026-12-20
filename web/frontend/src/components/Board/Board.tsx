@@ -74,6 +74,9 @@ export function Board({
               .filter(Boolean)
               .join(" ");
 
+            // Pouze X, O a K jsou figurky (vyřeší žluté žetony v rozích!)
+            const isPiece = cell === "X" || cell === "O" || cell === "K";
+
             return (
               <div
                 key={sq}
@@ -90,7 +93,7 @@ export function Board({
                 {c === 0 && <span className="coord-rank">{size - r}</span>}
                 {r === lastIdx && <span className="coord-file">{FILES[c]}</span>}
                 {isTarget && <div className="move-dot" />}
-                {cell !== "." && (
+                {isPiece && (
                   <div
                     className={`piece ${
                       cell === "X" ? "attacker" : cell === "O" ? "defender" : "king"

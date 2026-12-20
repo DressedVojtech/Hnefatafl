@@ -3,10 +3,11 @@ import type { AuthUser } from "../api/authApi";
 interface Props {
   user: AuthUser | null;
   onOpenAuth: () => void;
+  onOpenProfile: () => void;
   onLogout: () => void;
 }
 
-export function AccountBar({ user, onOpenAuth, onLogout }: Props) {
+export function AccountBar({ user, onOpenAuth, onOpenProfile, onLogout }: Props) {
   return (
     <div
       style={{
@@ -24,7 +25,14 @@ export function AccountBar({ user, onOpenAuth, onLogout }: Props) {
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         {user ? (
           <>
-            <span style={{ color: "#a3e635" }}>{user.username}</span>
+            <button
+              className="btn btn-small"
+              onClick={onOpenProfile}
+              style={{ color: "#a3e635", fontWeight: 600 }}
+              title="Open Profile, Change Password & Friends"
+            >
+              {user.username} ({user.elo})
+            </button>
             <button className="btn btn-small" onClick={onLogout}>
               Log out
             </button>

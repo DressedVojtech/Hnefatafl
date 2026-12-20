@@ -1,6 +1,20 @@
 export interface AuthUser {
   id: number;
   username: string;
+  elo: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  created_at?: string;
+}
+
+export interface FriendUser {
+  id: number;
+  username: string;
+  elo: number;
+  wins: number;
+  losses: number;
+  draws: number;
 }
 
 export async function getCurrentUser(): Promise<AuthUser | null> {
@@ -36,4 +50,42 @@ export async function loginUser(username: string, password: string): Promise<Aut
 
 export async function logoutUser(): Promise<void> {
   await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+}
+
+export async function changePassword(oldPassword: string, newPassword: string): Promise<void> {
+  const res = await fetch("/api/profile/password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ oldPassword, newPassword })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Password change failed.");
+}
+
+export async function getFriends(): Promise<FriendUser[]> {
+  const res = await fetch("/api/friends", { credentials: "include" });
+  if (!res.ok) return [];
+  const data = await res.json();
+  return data.friends ?? [];
+}
+
+export async function addFriend(username: string): Promise<void> {
+  const res = await fetch("/api/friends/add", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ username })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Could not add friend.");
+}
+
+export async function removeFriend(friendId: number): Promise<void> {
+  await fetch("/api/friends/remove", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ friendId })
+  });
 }

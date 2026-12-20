@@ -1,11 +1,19 @@
 import { useEffect, useRef } from "react";
 import { io, Socket } from "socket.io-client";
-import type { GameState, RuleVariant, Side } from "../types/game";
+import type { GameState, PlayerInfo, RuleVariant, Side } from "../types/game";
 
 interface SocketHandlers {
   onWaiting: () => void;
   onError: (msg: string) => void;
-  onMatchFound: (data: { roomId: string; rules: RuleVariant; side: Side; state: GameState; moves: string[] }) => void;
+  onMatchFound: (data: {
+    roomId: string;
+    rules: RuleVariant;
+    rated: boolean;
+    side: Side;
+    players: { attackers: PlayerInfo; defenders: PlayerInfo };
+    state: GameState;
+    moves: string[];
+  }) => void;
   onGameUpdate: (data: { moves: string[]; lastMove: string; state: GameState }) => void;
   onGameOver: (data: { winner: Side; reason: string }) => void;
 }
@@ -29,7 +37,8 @@ export function useSocket(handlers: SocketHandlers) {
   }, []);
 
   return {
-    findMatch: (rules: RuleVariant) => socketRef.current?.emit("find_match", { rules }),
+    findMatch: (rules: RuleVariant, rated: boolean) =>
+      socketRef.current?.emit("find_match", { rules, rated }),
     cancelMatchmaking: () => socketRef.current?.emit("cancel_matchmaking"),
     sendMove: (move: string) => socketRef.current?.emit("online_move", { move }),
     resign: () => socketRef.current?.emit("online_resign")

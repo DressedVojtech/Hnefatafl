@@ -7,12 +7,13 @@ import { EvalBar } from "./components/Board/EvalBar";
 import { AuthModal } from "./components/Modals/AuthModal";
 import { GameOverModal } from "./components/Modals/GameOverModal";
 import { LoadingOverlay } from "./components/Modals/LoadingOverlay";
+import { ProfileModal } from "./components/Modals/ProfileModal";
 import { SetupScreen } from "./components/SetupScreen";
 import { Sidebar } from "./components/Sidebar/Sidebar";
 import { useBoardArrows } from "./hooks/useBoardArrows";
 import { useGameClock } from "./hooks/useGameClock";
 import { useSocket } from "./hooks/useSocket";
-import type { GameConfig, GameState, Side } from "./types/game";
+import type { GameConfig, GameState, PlayerInfo, Side } from "./types/game";
 
 function formatClock(sec: number, unlimited: boolean) {
   if (unlimited) return "∞";
@@ -20,9 +21,34 @@ function formatClock(sec: number, unlimited: boolean) {
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
 
+function RoleIcon({ side }: { side: Side }) {
+  const isAtt = side === "attackers";
+  return (
+    <span
+      title={isAtt ? "Attackers" : "Defenders"}
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: 26,
+        height: 26,
+        borderRadius: "50%",
+        background: isAtt ? "#1c1917" : "#f5f5f4",
+        color: isAtt ? "#f5f5f4" : "#1c1917",
+        border: isAtt ? "1.5px solid #57534e" : "1.5px solid #a8a29e",
+        fontSize: 14,
+        lineHeight: 1
+      }}
+    >
+      {isAtt ? "⚔" : "🛡"}
+    </span>
+  );
+}
+
 export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
 
   const [screen, setScreen] = useState<"setup" | "game">("setup");
   const [config, setConfig] = useState<GameConfig | null>(null);
@@ -43,22 +69,28 @@ export function App() {
 
   const [isOnline, setIsOnline] = useState(false);
   const [myOnlineSide, setMyOnlineSide] = useState<Side | null>(null);
+  const [onlinePlayers, setOnlinePlayers] = useState<{ attackers: PlayerInfo; defenders: PlayerInfo } | null>(null);
 
   const { arrows, onSquareMouseDown, onSquareMouseUp, clearArrows } = useBoardArrows();
 
-  useEffect(() => {
+  const refreshUser = useCallback(() => {
     getCurrentUser().then(setUser).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    refreshUser();
+  }, [refreshUser]);
 
   const finishGame = useCallback((title: string, subtitle: string) => {
     setBotPaused(true);
     setPremove(null);
     setStatusText(`${title} — ${subtitle}`);
     setGameOver((prev) => prev ?? { title, subtitle, showModal: true });
-  }, []);
+    refreshUser();
+  }, [refreshUser]);
 
   const socket = useSocket({
-    onWaiting: () => setLoadingText("Searching for an opponent with the same rules..."),
+    onWaiting: () => setLoadingText("Searching for an opponent with closest ELO..."),
     onError: (msg) => {
       setLoadingText(null);
       alert(msg);
@@ -68,12 +100,15 @@ export function App() {
       setLoadingText(null);
       setIsOnline(true);
       setMyOnlineSide(data.side);
+      setOnlinePlayers(data.players);
       setMoves(data.moves);
       setState(data.state);
       setSelectedSquare(null);
       setPremove(null);
       setGameOver(null);
-      setStatusText(`Online match! You are ${data.side === "attackers" ? "Attackers (Black)" : "Defenders (White)"}.`);
+      setStatusText(
+        `${data.rated ? "Rated" : "Casual"} match started!`
+      );
     },
     onGameUpdate: (data) => {
       setMoves(data.moves);
@@ -140,6 +175,7 @@ export function App() {
     setGameOver(null);
     setIsReviewMode(false);
     setBotPaused(false);
+    setOnlinePlayers(null);
     setStatusText("Game in progress.");
     clearArrows();
     resetClock(cfg.timeSec);
@@ -147,7 +183,7 @@ export function App() {
     if (cfg.mode === "online-random") {
       setIsOnline(false);
       setMyOnlineSide(null);
-      socket.findMatch(cfg.rules);
+      socket.findMatch(cfg.rules, cfg.rated);
     } else {
       setIsOnline(false);
       loadState([], cfg);
@@ -223,24 +259,88 @@ export function App() {
       ? moves[moves.length - 1]
       : null;
 
+  const attLabel = isOnline && onlinePlayers
+    ? `${onlinePlayers.attackers.username} (${onlinePlayers.attackers.elo})`
+    : config?.mode === "human-vs-bot-def" && user
+      ? `${user.username} (${user.elo})`
+      : config?.mode === "human-vs-bot-att"
+        ? "Bot"
+        : "Player 1";
+
+  const defLabel = isOnline && onlinePlayers
+    ? `${onlinePlayers.defenders.username} (${onlinePlayers.defenders.elo})`
+    : config?.mode === "human-vs-bot-att" && user
+      ? `${user.username} (${user.elo})`
+      : config?.mode === "human-vs-bot-def"
+        ? "Bot"
+        : "Player 2";
+
   return (
     <>
-      <AccountBar user={user} onOpenAuth={() => setAuthOpen(true)} onLogout={handleLogout} />
+      <AccountBar
+        user={user}
+        onOpenAuth={() => setAuthOpen(true)}
+        onOpenProfile={() => setProfileOpen(true)}
+        onLogout={handleLogout}
+      />
 
       {screen === "setup" || !config ? (
-        <SetupScreen onStart={handleStart} />
+        <SetupScreen isLoggedIn={Boolean(user)} onStart={handleStart} />
       ) : (
         <section className="app">
           <main className="board-area">
             <EvalBar score={displayState?.evalScore ?? 0} visible={isReviewMode} />
             <div className="board-wrapper">
+              {/* Horní player banner s rolí (meč) a jménem/ELO */}
               <div className="player-banner">
-                <div className="player-info">
-                  <span className="piece-dot attacker-dot" />
-                  <span className="player-name">Attackers (Black)</span>
+                <div className="player-info" style={{ gap: 10 }}>
+                  <RoleIcon side="attackers" />
+                  <span className="player-name">{attLabel}</span>
                   {displayState?.sideToMove === "attackers" && <span className="turn-badge">TO MOVE</span>}
                 </div>
                 <div className="clock">{formatClock(attackersTime, config.timeSec === 0)}</div>
+              </div>
+
+              {/* Scrollovatelný bar s tahy nad herní deskou */}
+              <div
+                style={{
+                  display: "flex",
+                  gap: 8,
+                  overflowX: "auto",
+                  whiteSpace: "nowrap",
+                  padding: "6px 10px",
+                  marginBottom: 8,
+                  background: "#211f1d",
+                  border: "1px solid #3c3934",
+                  borderRadius: 6,
+                  fontSize: 13
+                }}
+              >
+                {moves.length === 0 ? (
+                  <span style={{ color: "#78716c" }}>No moves yet</span>
+                ) : (
+                  moves.map((m, idx) => (
+                    <span
+                      key={idx}
+                      onClick={() => isReviewMode && setReviewPly(idx + 1)}
+                      style={{
+                        cursor: isReviewMode ? "pointer" : "default",
+                        padding: "2px 6px",
+                        borderRadius: 4,
+                        background:
+                          (isReviewMode ? reviewPly : moves.length) === idx + 1
+                            ? "#4d7c0f"
+                            : "transparent",
+                        color: "#e7e5e4"
+                      }}
+                    >
+                      {idx % 2 === 0 && (
+                        <span style={{ color: "#a8a29e", marginRight: 4 }}>{idx / 2 + 1}.</span>
+                      )}
+                      {m}
+                    </span>
+                  ))
+                )}
               </div>
 
               {displayState && (
@@ -258,10 +358,11 @@ export function App() {
                 />
               )}
 
+              {/* Dolní player banner s rolí (štít) a jménem/ELO */}
               <div className="player-banner">
-                <div className="player-info">
-                  <span className="piece-dot defender-dot" />
-                  <span className="player-name">Defenders (White / King)</span>
+                <div className="player-info" style={{ gap: 10 }}>
+                  <RoleIcon side="defenders" />
+                  <span className="player-name">{defLabel}</span>
                   {displayState?.sideToMove === "defenders" && <span className="turn-badge">TO MOVE</span>}
                 </div>
                 <div className="clock">{formatClock(defendersTime, config.timeSec === 0)}</div>
@@ -270,7 +371,7 @@ export function App() {
           </main>
 
           <Sidebar
-            variantLabel={config.rules}
+            variantLabel={`${config.rules}${config.mode === "online-random" ? (config.rated ? " · Rated" : " · Casual") : ""}`}
             statusText={
               isReviewMode && displayState
                 ? `Review | Eval ${displayState.evalScore} | Best: ${displayState.bestMove ?? "none"}`
@@ -323,6 +424,7 @@ export function App() {
       )}
       <LoadingOverlay visible={Boolean(loadingText)} text={loadingText ?? ""} />
       <AuthModal visible={authOpen} onClose={() => setAuthOpen(false)} onSuccess={setUser} />
+      <ProfileModal visible={profileOpen} user={user} onClose={() => setProfileOpen(false)} />
     </>
   );
 }

@@ -41,7 +41,13 @@ export interface GameConfig {
   timeSec: number;
   depth: number;
   noise: number;
+  rated: boolean;
   customRules: CustomRules | null;
+}
+
+export interface PlayerInfo {
+  username: string;
+  elo: number;
 }
 
 export interface GameState {
