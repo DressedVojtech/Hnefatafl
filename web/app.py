@@ -1406,16 +1406,19 @@ def api_users_search():
     q = (request.args.get("q") or "").strip()
     if len(q) < 1:
         return jsonify({"users": []})
+    esc = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     with get_db() as conn:
         rows = conn.execute(
             """
             SELECT id, username, elo, wins, losses, draws
             FROM users
-            WHERE LOWER(username) LIKE LOWER(?) ESCAPE '\'
-            ORDER BY username ASC
-            LIMIT 15
+            WHERE LOWER(username) LIKE LOWER(?) ESCAPE '\\'
+            ORDER BY
+                CASE WHEN LOWER(username) LIKE LOWER(?) ESCAPE '\\' THEN 0 ELSE 1 END,
+                username ASC
+            LIMIT 10
             """,
-            (f"%{q.replace('%', '\\%').replace('_', '\\_')}%",),
+            (f"%{esc}%", f"{esc}%"),
         ).fetchall()
     return jsonify({"users": [dict(r) for r in rows]})
 

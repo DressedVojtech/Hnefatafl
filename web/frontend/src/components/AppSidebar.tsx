@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { PlayerSearch } from "./PlayerSearch";
+import { useEffect, useMemo, useState } from "react";
 import { SidebarAccordion, NavCategory } from "./SidebarAccordion";
 
 export type NavSection = "play" | "profile" | "history";
@@ -77,7 +78,6 @@ export function AppSidebar({
   );
 
   const [openCategory, setOpenCategory] = useState<string | null>(activeSection || "play");
-  const [playerQuery, setPlayerQuery] = useState("");
 
   useEffect(() => {
     if (activeSection) {
@@ -110,20 +110,6 @@ export function AppSidebar({
     if (isMobile) onClose?.();
   };
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = playerQuery.trim();
-    if (!trimmed) return;
-    setOpenCategory("profile");
-    const openProfileFn = onOpenPlayerProfile ?? onOpenProfile;
-    if (openProfileFn) {
-      openProfileFn(trimmed);
-    } else {
-      onSelectProfile("elo");
-    }
-    if (isMobile) onClose?.();
-  };
-
   if (isMobile && !isOpen) {
     return null;
   }
@@ -150,25 +136,18 @@ export function AppSidebar({
           : {}),
       }}
     >
-      <form onSubmit={handleSearchSubmit}>
-        <input
-          type="search"
-          value={playerQuery}
-          onChange={(e) => setPlayerQuery(e.target.value)}
-          placeholder="Find player..."
-          aria-label="Find player"
-          style={{
-            width: "100%",
-            boxSizing: "border-box",
-            padding: "8px 10px",
-            borderRadius: 8,
-            border: "1px solid #3c3934",
-            background: "#262320",
-            color: "#f5f5f4",
-            fontSize: 13,
-          }}
-        />
-      </form>
+      <PlayerSearch
+        onSelectPlayer={(username) => {
+          setOpenCategory("profile");
+          const openProfileFn = onOpenPlayerProfile ?? onOpenProfile;
+          if (openProfileFn) {
+            openProfileFn(username);
+          } else {
+            onSelectProfile("elo");
+          }
+          if (isMobile) onClose?.();
+        }}
+      />
 
       <div style={{ fontSize: 11, letterSpacing: 1.1, color: "#78716c", paddingLeft: 6 }}>
         NAVIGATION
