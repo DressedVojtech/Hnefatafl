@@ -1071,6 +1071,20 @@ def on_online_move(data):
     game["state"] = new_state
     if new_state["result"] != "ongoing":
         game["finished"] = True
+        saved_id = save_game_record(
+            rules=game.get("rules", "copenhagen"),
+            time_sec=game.get("time_sec", 0),
+            is_rated=bool(game.get("rated")),
+            att_id=game["attackers"].get("user_id"),
+            def_id=game["defenders"].get("user_id"),
+            att_name=game["attackers"].get("username", "Attackers"),
+            def_name=game["defenders"].get("username", "Defenders"),
+            att_elo=game["attackers"].get("elo"),
+            def_elo=game["defenders"].get("elo"),
+            result=new_state["result"],
+            moves_list=game.get("moves", []),
+        )
+        game["saved_id"] = saved_id
         if game["rated"] and new_state["result"] in ("attackers_win", "defenders_win", "draw"):
             update_elo(game["attackers"]["user_id"], game["defenders"]["user_id"], new_state["result"], game["time_sec"], game.get("rules", "copenhagen"))
     socketio.emit("game_update", {
@@ -1175,6 +1189,129 @@ def on_disconnect():
             socketio.emit("game_over_online", {"winner": winner, "reason": "Opponent disconnected."}, room=room_id)
         leave_room(room_id, sid=sid)
 
+
+
+
+def _ensure_games_table():
+    with get_db() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS games (
+                id TEXT PRIMARY KEY,
+                rules TEXT NOT NULL,
+                time_sec INTEGER NOT NULL,
+                is_rated INTEGER NOT NULL DEFAULT 0,
+                attackers_id INTEGER,
+                defenders_id INTEGER,
+                attackers_name TEXT NOT NULL,
+                defenders_name TEXT NOT NULL,
+                attackers_elo INTEGER,
+                defenders_elo INTEGER,
+                result TEXT NOT NULL,
+                reason TEXT DEFAULT '',
+                moves TEXT NOT NULL,
+                pgn TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (attackers_id) REFERENCES users(id),
+                FOREIGN KEY (defenders_id) REFERENCES users(id)
+            )
+            """
+        )
+        conn.commit()
+
+
+def format_moves_pgn(moves_list: list[str], rules: str, att_name: str, def_name: str, result: str) -> str:
+    res_tag = "1-0" if result == "attackers_win" else "0-1" if result == "defenders_win" else "1/2-1/2"
+    headers = [
+        f'[Variant "{rules}"]',
+        f'[Attackers "{att_name}"]',
+        f'[Defenders "{def_name}"]',
+        f'[Result "{res_tag}"]',
+    ]
+    body_parts = []
+    for i, m in enumerate(moves_list):
+        if i % 2 == 0:
+            body_parts.append(f"{i // 2 + 1}.")
+        body_parts.append(m)
+    body_parts.append(res_tag)
+    return "\n".join(headers) + "\n\n" + " ".join(body_parts)
+
+
+def save_game_record(
+    rules: str,
+    time_sec: int,
+    is_rated: bool,
+    att_id: int | None,
+    def_id: int | None,
+    att_name: str,
+    def_name: str,
+    att_elo: int | None,
+    def_elo: int | None,
+    result: str,
+    moves_list: list[str],
+    reason: str = "",
+) -> str:
+    game_id = str(uuid.uuid4())[:10]
+    pgn = format_moves_pgn(moves_list, rules, att_name, def_name, result)
+    moves_str = " ".join(moves_list)
+    with get_db() as conn:
+        conn.execute(
+            """
+            INSERT INTO games (
+                id, rules, time_sec, is_rated,
+                attackers_id, defenders_id,
+                attackers_name, defenders_name,
+                attackers_elo, defenders_elo,
+                result, reason, moves, pgn
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                game_id, rules, time_sec, 1 if is_rated else 0,
+                att_id, def_id,
+                att_name, def_name,
+                att_elo, def_elo,
+                result, reason, moves_str, pgn,
+            ),
+        )
+        conn.commit()
+    return game_id
+
+
+_ensure_games_table()
+
+
+@app.route("/api/games/history", methods=["GET"])
+def api_games_history():
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify({"error": "Not authenticated."}), 401
+    with get_db() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, rules, time_sec, is_rated,
+                   attackers_id, defenders_id,
+                   attackers_name, defenders_name,
+                   attackers_elo, defenders_elo,
+                   result, reason, created_at
+            FROM games
+            WHERE attackers_id = ? OR defenders_id = ?
+            ORDER BY created_at DESC
+            LIMIT 100
+            """,
+            (uid, uid),
+        ).fetchall()
+    return jsonify({"games": [dict(r) for r in rows]})
+
+
+@app.route("/api/games/<game_id>", methods=["GET"])
+def api_game_detail(game_id: str):
+    with get_db() as conn:
+        row = conn.execute("SELECT * FROM games WHERE id = ?", (game_id,)).fetchone()
+    if not row:
+        return jsonify({"error": "Game not found."}), 404
+    d = dict(row)
+    d["moves_list"] = [m for m in d["moves"].split() if m]
+    return jsonify({"game": d})
 
 
 @app.route("/", defaults={"path": ""})

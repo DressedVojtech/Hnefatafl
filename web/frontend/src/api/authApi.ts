@@ -186,3 +186,40 @@ export async function respondFriendRequest(friendId: number, accept: boolean): P
     throw new Error(data.error || "Failed to respond to request.");
   }
 }
+
+
+export interface GameHistoryItem {
+  id: string;
+  rules: string;
+  time_sec: number;
+  is_rated: number;
+  attackers_id: number | null;
+  defenders_id: number | null;
+  attackers_name: string;
+  defenders_name: string;
+  attackers_elo: number | null;
+  defenders_elo: number | null;
+  result: string;
+  reason: string;
+  created_at: string;
+}
+
+export interface GameDetail extends GameHistoryItem {
+  moves: string;
+  moves_list: string[];
+  pgn: string;
+}
+
+export async function getGameHistory(): Promise<GameHistoryItem[]> {
+  const res = await fetch("/api/games/history", { credentials: "include" });
+  if (!res.ok) return [];
+  const data = await res.json();
+  return data.games ?? [];
+}
+
+export async function getGameDetail(gameId: string): Promise<GameDetail | null> {
+  const res = await fetch(`/api/games/${encodeURIComponent(gameId)}`, { credentials: "include" });
+  if (!res.ok) return null;
+  const data = await res.json();
+  return data.game ?? null;
+}
