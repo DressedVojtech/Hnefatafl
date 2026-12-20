@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { verifyEmail, type AuthUser } from "../api/authApi";
 
 interface Props {
@@ -10,8 +10,11 @@ interface Props {
 export function VerifyEmailPage({ token, onVerified, onContinue }: Props) {
   const [status, setStatus] = useState<"loading" | "ok" | "error">("loading");
   const [message, setMessage] = useState("Verifying your email address...");
+  const calledRef = useRef(false);
 
   useEffect(() => {
+    if (calledRef.current) return;
+    calledRef.current = true;
     let active = true;
     verifyEmail(token)
       .then((user) => {
@@ -28,7 +31,7 @@ export function VerifyEmailPage({ token, onVerified, onContinue }: Props) {
     return () => {
       active = false;
     };
-  }, [token, onVerified]);
+  }, [token]);
 
   return (
     <section className="setup-screen" style={{ alignItems: "center", justifyContent: "center" }}>
