@@ -109,6 +109,21 @@ export function App() {
   });
 
   const [incomingFriendsCount, setIncomingFriendsCount] = useState(0);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(max-width: 767px)").matches : false
+  );
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const onChange = () => {
+      setIsMobile(mq.matches);
+      if (!mq.matches) setSidebarOpen(false);
+    };
+    onChange();
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
   const [screen, setScreen] = useState<"setup" | "game" | "profile">(() => {
     if (window.location.pathname === "/player" || window.location.pathname === "/profile") return "profile";
     if (window.location.pathname.startsWith("/game")) return "game";
@@ -423,6 +438,9 @@ export function App() {
     <>
       <div style={{ display: "flex", width: "100vw", height: "100dvh", overflow: "hidden", background: "#141312" }}>
         <AppSidebar
+          isOpen={sidebarOpen}
+          isMobile={isMobile}
+          onClose={() => setSidebarOpen(false)}
           activeSection={navSection}
           playSub={playSub}
           profileSub={profileSub}
@@ -463,6 +481,19 @@ export function App() {
         />
 
         <div style={{ flex: 1, minWidth: 0, height: "100%", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, background: "#1e1c1a", borderBottom: "1px solid #33302b", padding: isMobile ? "6px 10px" : 0 }}>
+            {isMobile && (
+              <button
+                type="button"
+                className="btn btn-small"
+                onClick={() => setSidebarOpen(true)}
+                aria-label="Open navigation menu"
+                style={{ flexShrink: 0 }}
+              >
+                ☰
+              </button>
+            )}
+            <div style={{ flex: 1, minWidth: 0 }}>
           <AccountBar
             user={user}
             onOpenAuth={() => setAuthOpen(true)}
@@ -475,6 +506,8 @@ export function App() {
             }}
             onLogout={handleLogout}
           />
+            </div>
+          </div>
 
           <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
       {verifyToken ? (
