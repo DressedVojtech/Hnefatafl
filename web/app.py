@@ -1494,6 +1494,7 @@ def save_game_record(
             """,
             (
                 game_id, rules, time_sec, 1 if is_rated else 0,
+                owner_id, mode,
                 att_id, def_id,
                 att_name, def_name,
                 att_elo, def_elo,
