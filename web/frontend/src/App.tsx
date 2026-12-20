@@ -5,6 +5,7 @@ import { AccountBar } from "./components/AccountBar";
 import { Board } from "./components/Board/Board";
 import { EvalBar } from "./components/Board/EvalBar";
 import { AuthModal } from "./components/Modals/AuthModal";
+import { ConfirmModal } from "./components/Modals/ConfirmModal";
 import { GameOverModal } from "./components/Modals/GameOverModal";
 import { LoadingOverlay } from "./components/Modals/LoadingOverlay";
 import { ProfilePage } from "./components/ProfilePage";
@@ -87,6 +88,7 @@ export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [prevScreen, setPrevScreen] = useState<"setup" | "game">("setup");
+  const [confirmAction, setConfirmAction] = useState<"resign" | "draw" | null>(null);
   const [verifyToken, setVerifyToken] = useState<string | null>(() => new URLSearchParams(window.location.search).get("verify"));
 
   const [screen, setScreen] = useState<"setup" | "game" | "profile">("setup");
@@ -455,7 +457,23 @@ export function App() {
                 </div>
                 <div className={`clock${displayState?.sideToMove === "defenders" && !isGameEnded ? " active-clock" : ""}`}>{formatClock(defendersTime, config.timeSec === 0)}</div>
               </div>
-            </div>
+                  <ConfirmModal
+        visible={confirmAction !== null}
+        title={confirmAction === "resign" ? "Resign game?" : "Offer a draw?"}
+        message={
+          confirmAction === "resign"
+            ? "Are you sure you want to resign? This counts as a loss."
+            : "Are you sure you want to offer a draw to your opponent?"
+        }
+        confirmLabel={confirmAction === "resign" ? "Resign" : "Offer Draw"}
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={() => {
+          if (confirmAction === "resign") handleResign();
+          if (confirmAction === "draw") handleOfferDraw();
+          setConfirmAction(null);
+        }}
+      />
+    </div>
           </main>
 
           <Sidebar

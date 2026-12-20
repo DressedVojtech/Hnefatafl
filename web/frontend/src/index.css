@@ -1,0 +1,31 @@
+
+/* --- Mobile layout fix --- */
+@media (max-width: 850px) {
+  .game-layout,
+  .game-screen,
+  .main-game-container {
+    flex-direction: column !important;
+    align-items: center !important;
+    gap: 12px !important;
+    padding: 8px !important;
+    width: 100% !important;
+    box-sizing: border-box;
+  }
+
+  .board-container,
+  .board-wrapper,
+  .hnefatafl-board {
+    width: min(96vw, 96svh) !important;
+    height: min(96vw, 96svh) !important;
+    max-width: 96vw !important;
+    max-height: 96vw !important;
+    margin: 0 auto !important;
+  }
+
+  .side-panel,
+  .game-sidebar,
+  .controls-panel {
+    width: 96vw !important;
+    max-width: 96vw !important;
+  }
+}
