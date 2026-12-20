@@ -7,7 +7,7 @@ import { EvalBar } from "./components/Board/EvalBar";
 import { AuthModal } from "./components/Modals/AuthModal";
 import { GameOverModal } from "./components/Modals/GameOverModal";
 import { LoadingOverlay } from "./components/Modals/LoadingOverlay";
-import { ProfileModal } from "./components/Modals/ProfileModal";
+import { ProfilePage } from "./components/ProfilePage";
 import { SetupScreen } from "./components/SetupScreen";
 import { Sidebar } from "./components/Sidebar/Sidebar";
 import { useBoardArrows } from "./hooks/useBoardArrows";
@@ -85,9 +85,9 @@ function RoleIcon({ side }: { side: Side }) {
 export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
+  const [prevScreen, setPrevScreen] = useState<"setup" | "game">("setup");
 
-  const [screen, setScreen] = useState<"setup" | "game">("setup");
+  const [screen, setScreen] = useState<"setup" | "game" | "profile">("setup");
   const [config, setConfig] = useState<GameConfig | null>(null);
   const [moves, setMoves] = useState<string[]>([]);
   const [moveNotations, setMoveNotations] = useState<string[]>([]);
@@ -350,11 +350,13 @@ export function App() {
       <AccountBar
         user={user}
         onOpenAuth={() => setAuthOpen(true)}
-        onOpenProfile={() => setProfileOpen(true)}
+        onOpenProfile={() => { if (screen !== "profile") setPrevScreen(screen); setScreen("profile"); }}
         onLogout={handleLogout}
       />
 
-      {screen === "setup" || !config ? (
+      {screen === "profile" && user ? (
+        <ProfilePage user={user} onBack={() => setScreen(prevScreen)} />
+      ) : screen === "setup" || !config ? (
         <SetupScreen isLoggedIn={Boolean(user)} onStart={handleStart} />
       ) : (
         <section className="app">
@@ -368,7 +370,7 @@ export function App() {
                   <span className="player-name">{attLabel}</span>
                   {displayState?.sideToMove === "attackers" && <span className="turn-badge">TO MOVE</span>}
                 </div>
-                <div className="clock">{formatClock(attackersTime, config.timeSec === 0)}</div>
+                <div className={`clock${displayState?.sideToMove === "attackers" && !isGameEnded ? " active-clock" : ""}`}>{formatClock(attackersTime, config.timeSec === 0)}</div>
               </div>
 
               {/* Scrollovatelný bar s tahy nad herní deskou */}
@@ -439,7 +441,7 @@ export function App() {
                   <span className="player-name">{defLabel}</span>
                   {displayState?.sideToMove === "defenders" && <span className="turn-badge">TO MOVE</span>}
                 </div>
-                <div className="clock">{formatClock(defendersTime, config.timeSec === 0)}</div>
+                <div className={`clock${displayState?.sideToMove === "defenders" && !isGameEnded ? " active-clock" : ""}`}>{formatClock(defendersTime, config.timeSec === 0)}</div>
               </div>
             </div>
           </main>
@@ -503,7 +505,7 @@ export function App() {
       )}
       <LoadingOverlay visible={Boolean(loadingText)} text={loadingText ?? ""} />
       <AuthModal visible={authOpen} onClose={() => setAuthOpen(false)} onSuccess={setUser} />
-      <ProfileModal visible={profileOpen} user={user} onClose={() => setProfileOpen(false)} />
+      
     </>
   );
 }

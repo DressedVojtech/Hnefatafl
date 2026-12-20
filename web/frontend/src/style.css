@@ -673,3 +673,15 @@ body {
     min-width: 90px;
   }
 }
+
+/* --- Aktivní hodiny hráče na tahu --- */
+.clock {
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.clock.active-clock {
+  background: #f5f5f4 !important;
+  color: #1c1917 !important;
+  border-color: #ffffff !important;
+  font-weight: 700;
+}
