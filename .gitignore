@@ -1,0 +1,29 @@
+# C++ / CMake build
+build/
+*.o
+*.a
+*.so
+*.out
+
+# Python / Flask
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite3
+
+# Node / React / Vite
+web/frontend/node_modules/
+web/frontend/dist/
+web/static/
+npm-debug.log*
+
+# Environment / secrets
+.env
+.env.local
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
