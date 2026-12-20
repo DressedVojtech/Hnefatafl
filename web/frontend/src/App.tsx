@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentUser, logoutUser, type AuthUser } from "./api/authApi";
 import { analyzePosition, fetchGameReview, fetchState } from "./api/engineApi";
 import { AccountBar } from "./components/AccountBar";
+import { AppSidebar, type NavSection, type PlaySub, type ProfileSub } from "./components/AppSidebar";
 import { Board } from "./components/Board/Board";
 import { EvalBar } from "./components/Board/EvalBar";
 import { AuthModal } from "./components/Modals/AuthModal";
 import { ConfirmModal } from "./components/Modals/ConfirmModal";
 import { GameOverModal } from "./components/Modals/GameOverModal";
 import { LoadingOverlay } from "./components/Modals/LoadingOverlay";
-import { ProfilePage } from "./components/ProfilePage";
+import { ProfilePage, type ProfileTab } from "./components/ProfilePage";
 import { VerifyEmailPage } from "./components/VerifyEmailPage";
 import { SetupScreen } from "./components/SetupScreen";
 import { Sidebar } from "./components/Sidebar/Sidebar";
@@ -93,6 +94,16 @@ export function App() {
   const [verifyToken, setVerifyToken] = useState<string | null>(() => new URLSearchParams(window.location.search).get("verify"));
 
   const { pathname, navigate } = useRouter();
+  const [navSection, setNavSection] = useState<NavSection>(() =>
+    window.location.pathname.startsWith("/player") || window.location.pathname.startsWith("/profile")
+      ? "profile"
+      : window.location.pathname.startsWith("/game-history")
+        ? "history"
+        : "play"
+  );
+  const [playSub, setPlaySub] = useState<PlaySub>("online");
+  const [profileSub, setProfileSub] = useState<ProfileSub>("elo");
+  const [incomingFriendsCount, setIncomingFriendsCount] = useState(0);
   const [screen, setScreen] = useState<"setup" | "game" | "profile">(() => {
     if (window.location.pathname === "/player" || window.location.pathname === "/profile") return "profile";
     if (window.location.pathname.startsWith("/game")) return "game";
@@ -127,14 +138,14 @@ export function App() {
     const target = isReviewMode
       ? "/game-review"
       : screen === "profile"
-        ? "/player"
+        ? (navSection === "history" ? "/game-history" : "/player")
         : screen === "game"
           ? "/game"
           : "/";
     if (window.location.pathname !== target && !window.location.pathname.startsWith(target + "/")) {
       navigate(target);
     }
-  }, [screen, isReviewMode, navigate]);
+  }, [screen, navSection, isReviewMode, navigate]);
 
   // Sync browser Back/Forward (popstate) -> screen
   useEffect(() => {
@@ -381,13 +392,59 @@ export function App() {
 
   return (
     <>
-      <AccountBar
-        user={user}
-        onOpenAuth={() => setAuthOpen(true)}
-        onOpenProfile={() => { if (screen !== "profile") setPrevScreen(screen); setScreen("profile"); }}
-        onLogout={handleLogout}
-      />
+      <div style={{ display: "flex", width: "100vw", height: "100dvh", overflow: "hidden", background: "#141312" }}>
+        <AppSidebar
+          activeSection={navSection}
+          playSub={playSub}
+          profileSub={profileSub}
+          isLoggedIn={Boolean(user)}
+          incomingFriendsCount={incomingFriendsCount}
+          onSelectPlay={(sub) => {
+            if (sub) setPlaySub(sub);
+            setNavSection("play");
+            setIsReviewMode(false);
+            setScreen("setup");
+            navigate("/");
+          }}
+          onSelectProfile={(sub) => {
+            if (!user) {
+              setAuthOpen(true);
+              return;
+            }
+            if (sub) setProfileSub(sub);
+            if (screen !== "profile") setPrevScreen(screen);
+            setNavSection("profile");
+            setIsReviewMode(false);
+            setScreen("profile");
+            navigate("/player");
+          }}
+          onSelectHistory={() => {
+            if (!user) {
+              setAuthOpen(true);
+              return;
+            }
+            setNavSection("history");
+            setIsReviewMode(false);
+            setScreen("profile");
+            navigate("/game-history");
+          }}
+        />
 
+        <div style={{ flex: 1, minWidth: 0, height: "100%", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+          <AccountBar
+            user={user}
+            onOpenAuth={() => setAuthOpen(true)}
+            onOpenProfile={() => {
+              if (screen !== "profile") setPrevScreen(screen);
+              setNavSection("profile");
+              setProfileSub("elo");
+              setScreen("profile");
+              navigate("/player");
+            }}
+            onLogout={handleLogout}
+          />
+
+          <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
       {verifyToken ? (
         <VerifyEmailPage
           token={verifyToken}
@@ -399,7 +456,12 @@ export function App() {
           }}
         />
       ) : screen === "profile" && user ? (
-        <ProfilePage user={user} onBack={() => setScreen(prevScreen)} />
+        <ProfilePage
+          user={user}
+          activeTab={(navSection === "history" ? "history" : profileSub) as ProfileTab}
+          onBack={() => { setNavSection("play"); setScreen(prevScreen); navigate("/"); }}
+          onFriendsCountChange={setIncomingFriendsCount}
+        />
       ) : screen === "setup" || !config ? (
         <SetupScreen isLoggedIn={Boolean(user)} onStart={handleStart} />
       ) : (
@@ -556,6 +618,10 @@ export function App() {
           />
         </section>
       )}
+
+          </div>
+        </div>
+      </div>
 
       {config && (
         <GameOverModal
