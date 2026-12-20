@@ -34,16 +34,7 @@ def get_db():
     return conn
 
 
-def _ensure_friends_status_column():
-    with get_db() as conn:
-        cols = [r[1] for r in conn.execute("PRAGMA table_info(friends)").fetchall()]
-        if "status" not in cols:
-            conn.execute("ALTER TABLE friends ADD COLUMN status TEXT NOT NULL DEFAULT 'accepted'")
-            conn.commit()
-
-
-init_db()
-_ensure_friends_status_column():
+def init_db():
     with get_db() as conn:
         conn.execute(
             """
@@ -168,7 +159,16 @@ def send_email(to_addr: str, subject: str, body: str) -> None:
         smtp.send_message(msg)
 
 
+def _ensure_friends_status_column():
+    with get_db() as conn:
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(friends)").fetchall()]
+        if "status" not in cols:
+            conn.execute("ALTER TABLE friends ADD COLUMN status TEXT NOT NULL DEFAULT 'accepted'")
+            conn.commit()
+
+
 init_db()
+_ensure_friends_status_column()
 
 
 def ensure_user_ratings(user_id: int):
