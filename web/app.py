@@ -91,7 +91,7 @@ def init_db():
         cols = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
         if "email" not in cols:
             conn.execute("ALTER TABLE users ADD COLUMN email TEXT")
-            conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email)")
+            conn.execute("DROP INDEX IF EXISTS idx_users_email")
         if "email_verified" not in cols:
             conn.execute("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0")
 
@@ -402,11 +402,11 @@ def auth_register():
 
     with get_db() as conn:
         exists = conn.execute(
-            "SELECT 1 FROM users WHERE username = ? OR lower(email) = ?",
-            (username, email),
+            "SELECT 1 FROM users WHERE username = ?",
+            (username,),
         ).fetchone()
         if exists:
-            return jsonify({"error": "Username or email is already taken."}), 409
+            return jsonify({"error": "Username is already taken."}), 409
 
         pw_hash = generate_password_hash(password)
         raw_token = secrets.token_urlsafe(32)
@@ -414,8 +414,8 @@ def auth_register():
         expires_at = int(time.time()) + 86400  # 24 hodin
 
         conn.execute(
-            "DELETE FROM pending_registrations WHERE lower(email) = ? OR username = ?",
-            (email, username),
+            "DELETE FROM pending_registrations WHERE username = ?",
+            (username,),
         )
         conn.execute(
             "INSERT INTO pending_registrations (username, email, password_hash, token_hash, expires_at) VALUES (?, ?, ?, ?, ?)",
@@ -462,7 +462,7 @@ def auth_verify_email():
         except sqlite3.IntegrityError:
             conn.execute("DELETE FROM pending_registrations WHERE id = ?", (pending["id"],))
             conn.commit()
-            return jsonify({"error": "Username or email was already registered."}), 409
+            return jsonify({"error": "Username was already registered."}), 409
 
         conn.execute("DELETE FROM pending_registrations WHERE id = ?", (pending["id"],))
         conn.commit()
@@ -599,28 +599,25 @@ def auth_forgot_password():
         return jsonify({"error": "Please enter your email address."}), 400
 
     with get_db() as conn:
-        user = conn.execute("SELECT id, username, email FROM users WHERE lower(email) = ?", (email,)).fetchone()
+        users = conn.execute("SELECT id, username, email FROM users WHERE lower(email) = ?", (email,)).fetchall()
 
     # Vždy vracíme OK, aby nešlo zjišťovat, které e-maily jsou v DB
-    if user:
-        raw_token = secrets.token_urlsafe(32)
-        token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
-        expires_at = int(time.time()) + 900  # 15 minut
-
-        with get_db() as conn:
-            conn.execute(
-                "INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, ?)",
-                (user["id"], token_hash, expires_at),
-            )
-            conn.commit()
-
+    if users:
         app_url = os.environ.get("APP_URL", request.host_url.rstrip("/"))
-        reset_link = f"{app_url}/?reset={raw_token}"
-        send_email(
-            user["email"],
-            "Hnefatafl - Password Reset",
-            f"Hi {user['username']},\n\nUse this link to reset your password (valid for 15 minutes):\n{reset_link}\n\nIf you didn't request this, you can ignore this email.",
-        )
+        lines = ["Here are the password reset links for accounts using this email (valid for 15 minutes):\n"]
+        with get_db() as conn:
+            for user in users:
+                raw_token = secrets.token_urlsafe(32)
+                token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+                expires_at = int(time.time()) + 900
+                conn.execute(
+                    "INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, ?)",
+                    (user["id"], token_hash, expires_at),
+                )
+                lines.append(f"- {user['username']}: {app_url}/?reset={raw_token}")
+            conn.commit()
+        lines.append("\nIf you didn't request this, you can ignore this email.")
+        send_email(email, "Hnefatafl - Password Reset", "\n".join(lines))
 
     return jsonify({"ok": True, "message": "If that email is registered, a reset link has been sent."})
 
