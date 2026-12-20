@@ -22,7 +22,7 @@ export function useSocket(handlers: SocketHandlers) {
   const socketRef = useRef<Socket | null>(null);
 
   useEffect(() => {
-    const s = io();
+    const s = io({ transports: ["polling"], upgrade: false });
     socketRef.current = s;
     s.on("waiting_for_opponent", handlers.onWaiting);
     s.on("match_error", (d) => handlers.onError(d?.error ?? "Matchmaking error"));
