@@ -101,7 +101,8 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenRev
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
 
   const loadFriends = () => {
-    if (!user) return;
+    const currentUser = user;
+    if (!currentUser) return;
     getFriendsOverview()
       .then((res) => {
         setFriends(res.friends);
@@ -137,7 +138,7 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenRev
       setPublicUser(null);
       if (!user) return;
       loadFriends();
-      if (user) getGameHistory().then(setGames).catch(() => {});
+      if (user) if (user) getGameHistory().then(setGames).catch(() => {});
     }
   }, [isViewingOther, targetUsername, user?.id]);
 
