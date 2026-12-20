@@ -169,8 +169,8 @@ export function ProfilePage({ user, onBack, onOpenReview }: Props) {
       <div
         className="setup-card"
         style={{
-          width: "min(960px, 95vw)",
-          maxWidth: "min(960px, 95vw)",
+          width: "100%",
+          maxWidth: "100%",
           height: "min(680px, 85vh)",
           display: "flex",
           flexDirection: "column",
