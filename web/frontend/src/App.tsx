@@ -20,6 +20,7 @@ import { useRouter } from "./hooks/useRouter";
 import { useSocket } from "./hooks/useSocket";
 import type { CustomRules, GameConfig, GameState, PlayerInfo, RuleVariant, Side } from "./types/game";
 import { classifyMoves } from "./utils/moveClassifier";
+import { analyzeReviewTheory } from "./utils/reviewTheory";
 import { estimateBotElo, getGuestGameById, recordGuestGame } from "./utils/guestElo";
 
 function sampleBotThinkMs(remainingSec: number, unlimited: boolean): number {
@@ -284,6 +285,11 @@ export function App() {
     [isReviewMode, reviewPositions, moves]
   );
   const activeAnnotation = isReviewMode && reviewPly > 0 ? (moveAnnotations[reviewPly - 1] ?? null) : null;
+  const reviewTheory = useMemo(
+    () => (isReviewMode && config ? analyzeReviewTheory(reviewPositions, moves, config.rules) : []),
+    [isReviewMode, config, reviewPositions, moves]
+  );
+  const activeTheory = isReviewMode && reviewPly > 0 ? (reviewTheory[reviewPly - 1] ?? null) : null;
 
   const handleGoHome = useCallback(() => {
     setNavSection("play");
@@ -953,13 +959,18 @@ export function App() {
                           {moveNotations[reviewPly - 1]} ({activeAnnotation.delta >= 0 ? `+${activeAnnotation.delta}` : activeAnnotation.delta})
                         </span>
                       </span>
-                      {activeAnnotation.bestMove &&
-                        activeAnnotation.grade !== "best" &&
-                        activeAnnotation.grade !== "brilliant" && (
-                          <span style={{ color: "#a8a29e" }}>
-                            Best: <strong style={{ color: "#a3e635" }}>{activeAnnotation.bestMove}</strong>
-                          </span>
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        {activeTheory && (
+                          <span style={{ color: "#d6d3cd" }}>{activeTheory.summary}</span>
                         )}
+                        {activeAnnotation.bestMove &&
+                          activeAnnotation.grade !== "best" &&
+                          activeAnnotation.grade !== "brilliant" && (
+                            <span style={{ color: "#a8a29e" }}>
+                              Best: <strong style={{ color: "#a3e635" }}>{activeAnnotation.bestMove}</strong>
+                            </span>
+                          )}
+                      </span>
                     </>
                   ) : (
                     <span style={{ color: "#a8a29e" }}>
