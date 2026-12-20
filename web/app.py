@@ -1,5 +1,10 @@
 import os
+import hashlib
 import random
+import secrets
+import smtplib
+import time
+from email.message import EmailMessage
 import sqlite3
 import subprocess
 import uuid
@@ -83,7 +88,49 @@ def init_db():
             )
             """
         )
+        cols = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
+        if "email" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN email TEXT UNIQUE")
+        if "email_verified" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0")
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS password_resets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                token_hash TEXT UNIQUE NOT NULL,
+                expires_at INTEGER NOT NULL,
+                used INTEGER NOT NULL DEFAULT 0,
+                FOREIGN KEY (user_id) REFERENCES users(id)
+            )
+            """
+        )
         conn.commit()
+
+
+def send_email(to_addr: str, subject: str, body: str) -> None:
+    host = os.environ.get("SMTP_HOST", "")
+    port = int(os.environ.get("SMTP_PORT", "587"))
+    user = os.environ.get("SMTP_USER", "")
+    password = os.environ.get("SMTP_PASS", "")
+    from_addr = os.environ.get("SMTP_FROM", user or "noreply@hnefatafl.local")
+
+    if not host:
+        print(f"[EMAIL-DEV] To: {to_addr} | Subject: {subject}\n{body}", flush=True)
+        return
+
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = from_addr
+    msg["To"] = to_addr
+    msg.set_content(body)
+
+    with smtplib.SMTP(host, port, timeout=10) as smtp:
+        smtp.starttls()
+        if user and password:
+            smtp.login(user, password)
+        smtp.send_message(msg)
 
 
 init_db()
@@ -455,6 +502,89 @@ def friends_remove():
         conn.execute("DELETE FROM friends WHERE user_id = ? AND friend_id = ?", (uid, friend_id))
         conn.commit()
     return jsonify({"ok": True})
+
+
+
+
+@app.route("/api/auth/forgot-password", methods=["POST"])
+def auth_forgot_password():
+    data = request.get_json(force=True) or {}
+    email = (data.get("email") or "").strip().lower()
+    if not email:
+        return jsonify({"error": "Please enter your email address."}), 400
+
+    with get_db() as conn:
+        user = conn.execute("SELECT id, username, email FROM users WHERE lower(email) = ?", (email,)).fetchone()
+
+    # Vždy vracíme OK, aby nešlo zjišťovat, které e-maily jsou v DB
+    if user:
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+        expires_at = int(time.time()) + 900  # 15 minut
+
+        with get_db() as conn:
+            conn.execute(
+                "INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, ?)",
+                (user["id"], token_hash, expires_at),
+            )
+            conn.commit()
+
+        app_url = os.environ.get("APP_URL", request.host_url.rstrip("/"))
+        reset_link = f"{app_url}/?reset={raw_token}"
+        send_email(
+            user["email"],
+            "Hnefatafl - Password Reset",
+            f"Hi {user['username']},\n\nUse this link to reset your password (valid for 15 minutes):\n{reset_link}\n\nIf you didn't request this, you can ignore this email.",
+        )
+
+    return jsonify({"ok": True, "message": "If that email is registered, a reset link has been sent."})
+
+
+@app.route("/api/auth/reset-password", methods=["POST"])
+def auth_reset_password():
+    data = request.get_json(force=True) or {}
+    raw_token = (data.get("token") or "").strip()
+    new_pw = data.get("newPassword") or ""
+    if not raw_token or len(new_pw) < 4:
+        return jsonify({"error": "Invalid token or password too short (min 4 chars)."}), 400
+
+    token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+    now = int(time.time())
+
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, user_id, expires_at, used FROM password_resets WHERE token_hash = ?",
+            (token_hash,),
+        ).fetchone()
+        if not row or row["used"] or row["expires_at"] < now:
+            return jsonify({"error": "Reset link is invalid or expired."}), 400
+
+        conn.execute(
+            "UPDATE users SET password_hash = ? WHERE id = ?",
+            (generate_password_hash(new_pw), row["user_id"]),
+        )
+        conn.execute("UPDATE password_resets SET used = 1 WHERE id = ?", (row["id"],))
+        conn.commit()
+
+    return jsonify({"ok": True})
+
+
+@app.route("/api/profile/email", methods=["POST"])
+def profile_set_email():
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify({"error": "Not authenticated."}), 401
+    data = request.get_json(force=True) or {}
+    email = (data.get("email") or "").strip().lower()
+    if "@" not in email or "." not in email:
+        return jsonify({"error": "Please enter a valid email."}), 400
+    try:
+        with get_db() as conn:
+            conn.execute("UPDATE users SET email = ? WHERE id = ?", (email, uid))
+            conn.commit()
+    except sqlite3.IntegrityError:
+        return jsonify({"error": "Email is already in use."}), 409
+    return jsonify({"ok": True, "email": email})
 
 
 # --- REST API ---
