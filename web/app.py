@@ -34,7 +34,7 @@ def get_db():
     return conn
 
 
-def def _ensure_friends_status_column():
+def _ensure_friends_status_column():
     with get_db() as conn:
         cols = [r[1] for r in conn.execute("PRAGMA table_info(friends)").fetchall()]
         if "status" not in cols:
