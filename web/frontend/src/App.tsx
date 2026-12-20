@@ -108,6 +108,14 @@ export function App() {
     return m ? decodeURIComponent(m[1]) : null;
   });
 
+  const [incomingFriendsCount, setIncomingFriendsCount] = useState(0);
+  const [screen, setScreen] = useState<"setup" | "game" | "profile">(() => {
+    if (window.location.pathname === "/player" || window.location.pathname === "/profile") return "profile";
+    if (window.location.pathname.startsWith("/game")) return "game";
+    return "setup";
+  });
+  const [config, setConfig] = useState<GameConfig | null>(null);
+
   const openPlayerProfile = useCallback((username: string) => {
     setProfileTarget(username);
     setNavSection("profile");
@@ -117,13 +125,7 @@ export function App() {
     setScreen("profile");
     navigate(`/player/${encodeURIComponent(username)}`);
   }, [navigate, screen]);
-  const [incomingFriendsCount, setIncomingFriendsCount] = useState(0);
-  const [screen, setScreen] = useState<"setup" | "game" | "profile">(() => {
-    if (window.location.pathname === "/player" || window.location.pathname === "/profile") return "profile";
-    if (window.location.pathname.startsWith("/game")) return "game";
-    return "setup";
-  });
-  const [config, setConfig] = useState<GameConfig | null>(null);
+
   const [moves, setMoves] = useState<string[]>([]);
   const [moveNotations, setMoveNotations] = useState<string[]>([]);
   const prevBoardRef = useRef<string[][] | undefined>(undefined);

@@ -101,6 +101,7 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenRev
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
 
   const loadFriends = () => {
+    if (!user) return;
     getFriendsOverview()
       .then((res) => {
         setFriends(res.friends);
