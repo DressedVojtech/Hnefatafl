@@ -84,7 +84,7 @@ function EloChart({ points }: { points: EloHistoryPoint[] }) {
 }
 
 export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenReview, onOpenPlayerProfile, onFriendsCountChange }: Props) {
-  const isViewingOther = Boolean(targetUsername && (!user || targetUsername.toLowerCase() !== user.username.toLowerCase()));
+  const isViewingOther = Boolean(targetUsername && (!user || targetUsername.toLowerCase() !== user?.username.toLowerCase()));
   const [publicUser, setPublicUser] = useState<AuthUser | null>(null);
   const [relation, setRelation] = useState<FriendRelation>("self");
   const [notFound, setNotFound] = useState(false);
@@ -226,7 +226,7 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenRev
     <div style={{ maxWidth: 1040, width: "100%", margin: "0 auto", padding: "24px 28px", boxSizing: "border-box" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
         <div>
-          <h1 style={{ margin: 0, fontSize: 26 }}>{user.username}</h1>
+          <h1 style={{ margin: 0, fontSize: 26 }}>{displayedUser?.username ?? targetUsername ?? ""}</h1>
           <p style={{ margin: "4px 0 0", color: "#a8a29e", fontSize: 14 }}>
             {activeTab === "elo" && "Ratings & ELO progression per rule variant"}
             {activeTab === "history" && "Saved matches & shareable game reviews"}
