@@ -1,3 +1,11 @@
+export interface RatingEntry {
+  time_sec: number;
+  elo: number;
+  wins: number;
+  losses: number;
+  draws: number;
+}
+
 export interface AuthUser {
   id: number;
   username: string;
@@ -5,6 +13,7 @@ export interface AuthUser {
   wins: number;
   losses: number;
   draws: number;
+  ratings?: Record<string, RatingEntry>;
   created_at?: string;
 }
 
@@ -17,11 +26,23 @@ export interface FriendUser {
   draws: number;
 }
 
+export interface EloHistoryPoint {
+  elo: number;
+  createdAt: string;
+}
+
 export async function getCurrentUser(): Promise<AuthUser | null> {
   const res = await fetch("/api/auth/me", { credentials: "include" });
   if (!res.ok) return null;
   const data = await res.json();
   return data.user ?? null;
+}
+
+export async function getEloHistory(): Promise<Record<string, EloHistoryPoint[]>> {
+  const res = await fetch("/api/profile/history", { credentials: "include" });
+  if (!res.ok) return {};
+  const data = await res.json();
+  return data.history ?? {};
 }
 
 export async function registerUser(username: string, password: string): Promise<AuthUser> {
