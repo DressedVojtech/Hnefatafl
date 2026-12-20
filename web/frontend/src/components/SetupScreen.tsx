@@ -20,10 +20,11 @@ const DEFAULT_CUSTOM: CustomRules = {
 };
 
 type Category = "home" | "online" | "bot" | "local" | "bvb";
+type SideChoice = "attackers" | "defenders" | "random";
 
 export function SetupScreen({ isLoggedIn, onStart }: Props) {
   const [category, setCategory] = useState<Category>("home");
-  const [botSide, setBotSide] = useState<"attackers" | "defenders">("attackers");
+  const [botSide, setBotSide] = useState<SideChoice>("random");
   const [rules, setRules] = useState<RuleVariant>("copenhagen");
   const [timeSec, setTimeSec] = useState(300);
   const [depth, setDepth] = useState(4);
@@ -33,13 +34,13 @@ export function SetupScreen({ isLoggedIn, onStart }: Props) {
 
   const previewTitle =
     rules === "custom"
-      ? `Custom Rules (${customRules.boardSize}×${customRules.boardSize})`
+      ? `Custom Rules (${customRules.boardSize}x${customRules.boardSize})`
       : RULES_INFO[rules].title;
 
   const previewBullets =
     rules === "custom"
       ? [
-          `Board size: ${customRules.boardSize}×${customRules.boardSize}.`,
+          `Board size: ${customRules.boardSize}x${customRules.boardSize}.`,
           customRules.kingCanEscapeToCorners
             ? "Defenders win when the King reaches any corner."
             : "Defenders win when the King reaches ANY edge square.",
@@ -54,10 +55,17 @@ export function SetupScreen({ isLoggedIn, onStart }: Props) {
 
   const handleLaunch = () => {
     let mode: GameMode = "human-vs-bot-def";
-    if (category === "online") mode = "online-random";
-    else if (category === "bot") mode = botSide === "attackers" ? "human-vs-bot-def" : "human-vs-bot-att";
-    else if (category === "local") mode = "human-vs-human";
-    else if (category === "bvb") mode = "bot-vs-bot";
+    if (category === "online") {
+      mode = "online-random";
+    } else if (category === "bot") {
+      const resolvedSide =
+        botSide === "random" ? (Math.random() < 0.5 ? "attackers" : "defenders") : botSide;
+      mode = resolvedSide === "attackers" ? "human-vs-bot-def" : "human-vs-bot-att";
+    } else if (category === "local") {
+      mode = "human-vs-human";
+    } else if (category === "bvb") {
+      mode = "bot-vs-bot";
+    }
 
     onStart({
       mode,
@@ -73,43 +81,39 @@ export function SetupScreen({ isLoggedIn, onStart }: Props) {
   if (category === "home") {
     return (
       <section className="setup-screen">
-        <div className="setup-card" style={{ maxWidth: 680 }}>
+        <div className="setup-card setup-card-home">
           <div className="setup-header">
             <h1>Choose Game Mode</h1>
             <p>Select how you want to play Hnefatafl</p>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginTop: 12 }}>
+          <div className="mode-grid">
             <button
-              className="btn btn-large"
-              style={{ padding: "22px 16px", textAlign: "left", display: "flex", flexDirection: "column", gap: 4, background: "#2a2825", border: "1px solid #3f3c37" }}
+              className="btn btn-large mode-card-btn"
               onClick={() => setCategory("online")}
             >
-              <strong style={{ fontSize: 16, color: "#a3e635" }}>⚔ Play Online</strong>
-              <span style={{ fontSize: 12, color: "#a8a29e" }}>Casual or Rated ELO matchmaking</span>
+              <strong style={{ color: "#a3e635" }}>Play Online</strong>
+              <span>Casual or Rated ELO matchmaking</span>
             </button>
             <button
-              className="btn btn-large"
-              style={{ padding: "22px 16px", textAlign: "left", display: "flex", flexDirection: "column", gap: 4, background: "#2a2825", border: "1px solid #3f3c37" }}
+              className="btn btn-large mode-card-btn"
               onClick={() => setCategory("bot")}
             >
-              <strong style={{ fontSize: 16, color: "#e6e2dc" }}>🤖 Play vs Bot</strong>
-              <span style={{ fontSize: 12, color: "#a8a29e" }}>Choose side, depth & strength</span>
+              <strong>Play vs Bot</strong>
+              <span>Choose side, depth & strength</span>
             </button>
             <button
-              className="btn btn-large"
-              style={{ padding: "22px 16px", textAlign: "left", display: "flex", flexDirection: "column", gap: 4, background: "#2a2825", border: "1px solid #3f3c37" }}
+              className="btn btn-large mode-card-btn"
               onClick={() => setCategory("local")}
             >
-              <strong style={{ fontSize: 16, color: "#e6e2dc" }}>👥 Local 2 Players</strong>
-              <span style={{ fontSize: 12, color: "#a8a29e" }}>Pass-and-play on one device</span>
+              <strong>Local 2 Players</strong>
+              <span>Pass-and-play on one device</span>
             </button>
             <button
-              className="btn btn-large"
-              style={{ padding: "22px 16px", textAlign: "left", display: "flex", flexDirection: "column", gap: 4, background: "#2a2825", border: "1px solid #3f3c37" }}
+              className="btn btn-large mode-card-btn"
               onClick={() => setCategory("bvb")}
             >
-              <strong style={{ fontSize: 16, color: "#e6e2dc" }}>🔬 Bot vs Bot</strong>
-              <span style={{ fontSize: 12, color: "#a8a29e" }}>Watch two engines battle</span>
+              <strong>Bot vs Bot</strong>
+              <span>Watch two engines battle</span>
             </button>
           </div>
         </div>
@@ -120,7 +124,7 @@ export function SetupScreen({ isLoggedIn, onStart }: Props) {
   return (
     <section className="setup-screen">
       <div className="setup-card">
-        <div className="setup-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div className="setup-header setup-header-row">
           <div>
             <h1>
               {category === "online"
@@ -134,7 +138,7 @@ export function SetupScreen({ isLoggedIn, onStart }: Props) {
             <p>Configure your match before starting</p>
           </div>
           <button className="btn btn-small" onClick={() => setCategory("home")}>
-            ← Back
+            Back
           </button>
         </div>
 
@@ -177,14 +181,21 @@ export function SetupScreen({ isLoggedIn, onStart }: Props) {
                     className={`btn ${botSide === "attackers" ? "btn-primary" : ""}`}
                     onClick={() => setBotSide("attackers")}
                   >
-                    ⚔ Attackers
+                    Attackers
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn ${botSide === "random" ? "btn-primary" : ""}`}
+                    onClick={() => setBotSide("random")}
+                  >
+                    Random
                   </button>
                   <button
                     type="button"
                     className={`btn ${botSide === "defenders" ? "btn-primary" : ""}`}
                     onClick={() => setBotSide("defenders")}
                   >
-                    🛡 Defenders
+                    Defenders
                   </button>
                 </div>
               </div>
@@ -193,13 +204,13 @@ export function SetupScreen({ isLoggedIn, onStart }: Props) {
             <label className="field">
               <span>Rule Variant</span>
               <select value={rules} onChange={(e) => setRules(e.target.value as RuleVariant)}>
-                <option value="copenhagen">Copenhagen (11×11)</option>
-                <option value="fetlar">Fetlar (11×11)</option>
-                <option value="edge_escape">Edge Escape (11×11)</option>
-                <option value="tawlbwrdd">Tawlbwrdd (11×11)</option>
-                <option value="tablut">Tablut (9×9)</option>
-                <option value="ashton_tablut">Ashton Tablut (9×9)</option>
-                <option value="brandubh">Brandubh (7×7)</option>
+                <option value="copenhagen">Copenhagen (11x11)</option>
+                <option value="fetlar">Fetlar (11x11)</option>
+                <option value="edge_escape">Edge Escape (11x11)</option>
+                <option value="tawlbwrdd">Tawlbwrdd (11x11)</option>
+                <option value="tablut">Tablut (9x9)</option>
+                <option value="ashton_tablut">Ashton Tablut (9x9)</option>
+                <option value="brandubh">Brandubh (7x7)</option>
                 {category !== "online" && <option value="custom">Custom Rules</option>}
               </select>
             </label>
