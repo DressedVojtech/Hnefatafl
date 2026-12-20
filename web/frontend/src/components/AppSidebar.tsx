@@ -1,13 +1,21 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { SidebarAccordion, NavCategory } from "./SidebarAccordion";
 
+export type NavSection = "play" | "profile" | "history";
 export type PlaySub = "online" | "bot" | "local" | "bvb";
 export type ProfileSub = "elo" | "friends" | "password";
 
 interface Props {
-  activeSection: "play" | "profile" | "history" | string;
+  isOpen?: boolean;
+  isMobile?: boolean;
+  onClose?: () => void;
+  activeSection: NavSection | string;
+  playSub?: PlaySub | string;
+  profileSub?: ProfileSub | string;
   activePlaySub?: PlaySub | string;
   activeProfileSub?: ProfileSub | string;
+  isLoggedIn?: boolean;
+  incomingFriendsCount?: number;
   onSelectPlay: (sub?: PlaySub) => void;
   onSelectProfile: (sub?: ProfileSub) => void;
   onSelectHistory: () => void;
@@ -15,14 +23,24 @@ interface Props {
 }
 
 export function AppSidebar({
+  isOpen = true,
+  isMobile = false,
+  onClose,
   activeSection,
+  playSub,
+  profileSub,
   activePlaySub,
   activeProfileSub,
+  isLoggedIn = false,
+  incomingFriendsCount = 0,
   onSelectPlay,
   onSelectProfile,
   onSelectHistory,
   onOpenProfile,
 }: Props) {
+  const effectivePlaySub = playSub ?? activePlaySub;
+  const effectiveProfileSub = profileSub ?? activeProfileSub;
+
   const categories: NavCategory[] = useMemo(
     () => [
       {
@@ -37,10 +55,13 @@ export function AppSidebar({
       },
       {
         id: "profile",
-        label: "2. Profile",
+        label: isLoggedIn ? "2. Profile" : "2. Profile (Guest)",
         items: [
           { id: "elo", label: "ELO & Overview" },
-          { id: "friends", label: "Friends" },
+          {
+            id: "friends",
+            label: incomingFriendsCount > 0 ? `Friends (${incomingFriendsCount})` : "Friends",
+          },
           { id: "password", label: "Change Password" },
         ],
       },
@@ -50,7 +71,7 @@ export function AppSidebar({
         items: [{ id: "all", label: "All Games" }],
       },
     ],
-    []
+    [isLoggedIn, incomingFriendsCount]
   );
 
   const [openCategory, setOpenCategory] = useState<string | null>(activeSection || "play");
@@ -64,16 +85,14 @@ export function AppSidebar({
 
   const activeSub =
     activeSection === "play"
-      ? activePlaySub ?? null
+      ? effectivePlaySub ?? null
       : activeSection === "profile"
-      ? activeProfileSub ?? null
+      ? effectiveProfileSub ?? null
       : activeSection === "history"
       ? "all"
       : null;
 
   const handleToggleCategory = (categoryId: string) => {
-    // Exkluzivní akordeon: otevření jedné kategorie zavře ostatní.
-    // Samotné kliknutí na kategorii nepřepíná obsah vpravo.
     setOpenCategory((prev) => (prev === categoryId ? null : categoryId));
   };
 
@@ -86,6 +105,7 @@ export function AppSidebar({
     } else if (catId === "history") {
       onSelectHistory();
     }
+    if (isMobile) onClose?.();
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -98,7 +118,12 @@ export function AppSidebar({
     } else {
       onSelectProfile("elo");
     }
+    if (isMobile) onClose?.();
   };
+
+  if (isMobile && !isOpen) {
+    return null;
+  }
 
   return (
     <aside
@@ -111,6 +136,15 @@ export function AppSidebar({
         display: "flex",
         flexDirection: "column",
         gap: 14,
+        ...(isMobile
+          ? {
+              position: "fixed",
+              top: 0,
+              left: 0,
+              bottom: 0,
+              zIndex: 50,
+            }
+          : {}),
       }}
     >
       <form onSubmit={handleSearchSubmit}>
