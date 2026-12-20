@@ -21,7 +21,6 @@ export function AccountBar({
         alignItems: "center",
         padding: "10px 20px",
         background: "#211f1d",
-        borderBottom: "1px solid #3c3934",
         color: "#e6e2dc",
         fontSize: 14
       }}

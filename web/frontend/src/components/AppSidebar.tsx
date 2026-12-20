@@ -1,3 +1,4 @@
+import "../styles/sidebar-accordion.css";
 import { PlayerSearch } from "./PlayerSearch";
 import { useEffect, useMemo, useState } from "react";
 import { SidebarAccordion, NavCategory } from "./SidebarAccordion";
@@ -109,33 +110,23 @@ export function AppSidebar({
     }
     if (isMobile) onClose?.();
   };
-
-  if (isMobile && !isOpen) {
-    return null;
-  }
-
   return (
-    <aside
-      style={{
-        width: 240,
-        minWidth: 240,
-        background: "#1c1a18",
-        borderRight: "1px solid #33302b",
-        padding: 14,
-        display: "flex",
-        flexDirection: "column",
-        gap: 14,
-        ...(isMobile
-          ? {
-              position: "fixed",
-              top: 0,
-              left: 0,
-              bottom: 0,
-              zIndex: 50,
-            }
-          : {}),
-      }}
-    >
+    <>
+      {isMobile && (
+        <div
+          className="sidebar-backdrop"
+          data-open={isOpen ? "true" : "false"}
+          aria-hidden="true"
+          onClick={() => onClose?.()}
+        />
+      )}
+      <aside
+        className="app-sidebar"
+        data-mobile={isMobile ? "true" : "false"}
+        data-open={isOpen ? "true" : "false"}
+        aria-hidden={!isOpen}
+      >
+        <div className="app-sidebar-inner">
       <PlayerSearch
         onSelectPlayer={(username) => {
           setOpenCategory("profile");
@@ -161,6 +152,8 @@ export function AppSidebar({
         onToggleCategory={handleToggleCategory}
         onSelectSub={handleSelectSub}
       />
-    </aside>
+            </div>
+      </aside>
+    </>
   );
 }

@@ -112,13 +112,15 @@ export function App() {
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined" ? window.matchMedia("(max-width: 767px)").matches : false
   );
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(() =>
+    typeof window !== "undefined" ? !window.matchMedia("(max-width: 767px)").matches : true
+  );
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)");
     const onChange = () => {
       setIsMobile(mq.matches);
-      if (!mq.matches) setSidebarOpen(false);
+      setSidebarOpen(!mq.matches);
     };
     onChange();
     mq.addEventListener("change", onChange);
@@ -491,18 +493,18 @@ export function App() {
         />
 
         <div style={{ flex: 1, minWidth: 0, height: "100%", display: "flex", flexDirection: "column", overflow: "hidden" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, background: "#1e1c1a", borderBottom: "1px solid #33302b", padding: isMobile ? "6px 10px" : 0 }}>
-            {isMobile && (
-              <button
-                type="button"
-                className="btn btn-small"
-                onClick={() => setSidebarOpen(true)}
-                aria-label="Open navigation menu"
-                style={{ flexShrink: 0 }}
-              >
-                ☰
-              </button>
-            )}
+          <div style={{ display: "flex", alignItems: "center", background: "#211f1d", borderBottom: "1px solid #3c3934", paddingLeft: isMobile ? 10 : 14 }}>
+            <button
+              type="button"
+              className="btn btn-small"
+              onClick={() => setSidebarOpen((prev) => !prev)}
+              aria-label={sidebarOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-expanded={sidebarOpen}
+              title={sidebarOpen ? "Hide menu" : "Show menu"}
+              style={{ flexShrink: 0 }}
+            >
+              ☰
+            </button>
             <div style={{ flex: 1, minWidth: 0 }}>
           <AccountBar
             onGoHome={handleGoHome}
