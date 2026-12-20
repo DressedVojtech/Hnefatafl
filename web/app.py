@@ -204,8 +204,22 @@ def get_user_dict(user_id: int) -> dict | None:
             (user_id,),
         ).fetchall()
     d = dict(row)
-    d["ratings"] = {str(r["time_sec"]): dict(r) for r in ratings_rows}
+    total_games = d["wins"] + d["losses"] + d["draws"]
+    d["provisional"] = total_games < 10
+    d["ratings"] = {}
+    for r in ratings_rows:
+        rd = dict(r)
+        rd["provisional"] = (rd["wins"] + rd["losses"] + rd["draws"]) < 10
+        d["ratings"][str(r["time_sec"])] = rd
     return d
+
+
+def _get_k_factor(games_played: int) -> int:
+    if games_played < 5:
+        return 128
+    if games_played < 10:
+        return 64
+    return 32
 
 
 def update_elo(att_id: int | None, def_id: int | None, outcome: str, time_sec: int):
@@ -213,14 +227,13 @@ def update_elo(att_id: int | None, def_id: int | None, outcome: str, time_sec: i
         return
     ensure_user_ratings(att_id)
     ensure_user_ratings(def_id)
-    k = 32
     with get_db() as conn:
         att = conn.execute(
-            "SELECT elo FROM user_ratings WHERE user_id = ? AND time_sec = ?",
+            "SELECT elo, wins, losses, draws FROM user_ratings WHERE user_id = ? AND time_sec = ?",
             (att_id, time_sec),
         ).fetchone()
         dfn = conn.execute(
-            "SELECT elo FROM user_ratings WHERE user_id = ? AND time_sec = ?",
+            "SELECT elo, wins, losses, draws FROM user_ratings WHERE user_id = ? AND time_sec = ?",
             (def_id, time_sec),
         ).fetchone()
         if not att or not dfn:
@@ -240,8 +253,10 @@ def update_elo(att_id: int | None, def_id: int | None, outcome: str, time_sec: i
             s_a, s_d = 0.5, 0.5
             a_col, d_col = "draws", "draws"
 
-        new_a = max(100, round(r_a + k * (s_a - e_a)))
-        new_d = max(100, round(r_d + k * (s_d - e_d)))
+        k_a = _get_k_factor(att["wins"] + att["losses"] + att["draws"])
+        k_d = _get_k_factor(dfn["wins"] + dfn["losses"] + dfn["draws"])
+        new_a = max(100, round(r_a + k_a * (s_a - e_a)))
+        new_d = max(100, round(r_d + k_d * (s_d - e_d)))
 
         conn.execute(
             f"UPDATE user_ratings SET elo = ?, {a_col} = {a_col} + 1 WHERE user_id = ? AND time_sec = ?",

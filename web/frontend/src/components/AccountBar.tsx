@@ -1,4 +1,5 @@
 import type { AuthUser } from "../api/authApi";
+import { formatElo, getGuestElo } from "../utils/guestElo";
 
 interface Props {
   user: AuthUser | null;
@@ -8,6 +9,8 @@ interface Props {
 }
 
 export function AccountBar({ user, onOpenAuth, onOpenProfile, onLogout }: Props) {
+  const guest = getGuestElo();
+  const userGames = user ? (user.wins ?? 0) + (user.losses ?? 0) + (user.draws ?? 0) : 0;
   return (
     <div
       style={{
@@ -31,7 +34,7 @@ export function AccountBar({ user, onOpenAuth, onOpenProfile, onLogout }: Props)
               style={{ color: "#a3e635", fontWeight: 600 }}
               title="Open Profile, Change Password & Friends"
             >
-              {user.username} ({user.elo})
+              {user.username} ({formatElo(user.elo, userGames)})
             </button>
             <button className="btn btn-small" onClick={onLogout}>
               Log out
@@ -39,7 +42,7 @@ export function AccountBar({ user, onOpenAuth, onOpenProfile, onLogout }: Props)
           </>
         ) : (
           <>
-            <span style={{ color: "#9ca3af" }}>Guest</span>
+            <span style={{ color: "#9ca3af" }}>Guest ({formatElo(guest.rating, guest.gamesPlayed)})</span>
             <button className="btn btn-small btn-primary" onClick={onOpenAuth}>
               Sign in / Register
             </button>
