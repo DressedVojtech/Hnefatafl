@@ -170,6 +170,73 @@ def _ensure_friends_status_column():
 init_db()
 _ensure_friends_status_column()
 
+RULE_VARIANTS = [
+    "copenhagen",
+    "fetlar",
+    "edge_escape",
+    "tawlbwrdd",
+    "tablut",
+    "ashton_tablut",
+    "brandubh",
+]
+
+
+def _ensure_mode_rating_tables():
+    with get_db() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS user_mode_ratings (
+                user_id INTEGER NOT NULL,
+                rules TEXT NOT NULL,
+                time_sec INTEGER NOT NULL,
+                elo INTEGER NOT NULL DEFAULT 1200,
+                wins INTEGER NOT NULL DEFAULT 0,
+                losses INTEGER NOT NULL DEFAULT 0,
+                draws INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (user_id, rules, time_sec),
+                FOREIGN KEY (user_id) REFERENCES users(id)
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS elo_mode_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                rules TEXT NOT NULL,
+                time_sec INTEGER NOT NULL,
+                elo INTEGER NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id)
+            )
+            """
+        )
+        conn.commit()
+
+
+def ensure_user_mode_ratings(user_id: int, rules: str = "copenhagen"):
+    if rules not in RULE_VARIANTS:
+        rules = "copenhagen"
+    with get_db() as conn:
+        for tc in TIME_CONTROLS:
+            row = conn.execute(
+                "SELECT elo FROM user_mode_ratings WHERE user_id = ? AND rules = ? AND time_sec = ?",
+                (user_id, rules, tc),
+            ).fetchone()
+            if not row:
+                conn.execute(
+                    "INSERT INTO user_mode_ratings (user_id, rules, time_sec, elo) VALUES (?, ?, ?, 1200)",
+                    (user_id, rules, tc),
+                )
+                conn.execute(
+                    "INSERT INTO elo_mode_history (user_id, rules, time_sec, elo) VALUES (?, ?, ?, 1200)",
+                    (user_id, rules, tc),
+                )
+        conn.commit()
+
+
+_ensure_mode_rating_tables()
+
 
 def ensure_user_ratings(user_id: int):
     with get_db() as conn:
@@ -232,7 +299,7 @@ def _get_k_factor(games_played: int) -> int:
     return 32
 
 
-def update_elo(att_id: int | None, def_id: int | None, outcome: str, time_sec: int):
+def update_elo(att_id: int | None, def_id: int | None, outcome: str, time_sec: int, rules: str = "copenhagen"):
     if not att_id or not def_id:
         return
     ensure_user_ratings(att_id)
@@ -282,6 +349,45 @@ def update_elo(att_id: int | None, def_id: int | None, outcome: str, time_sec: i
         conn.execute("INSERT INTO elo_history (user_id, time_sec, elo) VALUES (?, ?, ?)", (att_id, time_sec, new_a))
         conn.execute("INSERT INTO elo_history (user_id, time_sec, elo) VALUES (?, ?, ?)", (def_id, time_sec, new_d))
         conn.commit()
+
+    # Zároveň aktualizovat rating a historii zvlášť pro daný herní mód (rules, time_sec)
+    if rules in RULE_VARIANTS:
+        ensure_user_mode_ratings(att_id, rules)
+        ensure_user_mode_ratings(def_id, rules)
+        with get_db() as conn:
+            m_att = conn.execute(
+                "SELECT elo, wins, losses, draws FROM user_mode_ratings WHERE user_id = ? AND rules = ? AND time_sec = ?",
+                (att_id, rules, time_sec),
+            ).fetchone()
+            m_dfn = conn.execute(
+                "SELECT elo, wins, losses, draws FROM user_mode_ratings WHERE user_id = ? AND rules = ? AND time_sec = ?",
+                (def_id, rules, time_sec),
+            ).fetchone()
+            if m_att and m_dfn:
+                mr_a, mr_d = m_att["elo"], m_dfn["elo"]
+                me_a = 1.0 / (1.0 + 10.0 ** ((mr_d - mr_a) / 400.0))
+                me_d = 1.0 - me_a
+                mk_a = _get_k_factor(m_att["wins"] + m_att["losses"] + m_att["draws"])
+                mk_d = _get_k_factor(m_dfn["wins"] + m_dfn["losses"] + m_dfn["draws"])
+                mnew_a = max(100, round(mr_a + mk_a * (s_a - me_a)))
+                mnew_d = max(100, round(mr_d + mk_d * (s_d - me_d)))
+                conn.execute(
+                    f"UPDATE user_mode_ratings SET elo = ?, {a_col} = {a_col} + 1 WHERE user_id = ? AND rules = ? AND time_sec = ?",
+                    (mnew_a, att_id, rules, time_sec),
+                )
+                conn.execute(
+                    f"UPDATE user_mode_ratings SET elo = ?, {d_col} = {d_col} + 1 WHERE user_id = ? AND rules = ? AND time_sec = ?",
+                    (mnew_d, def_id, rules, time_sec),
+                )
+                conn.execute(
+                    "INSERT INTO elo_mode_history (user_id, rules, time_sec, elo) VALUES (?, ?, ?, ?)",
+                    (att_id, rules, time_sec, mnew_a),
+                )
+                conn.execute(
+                    "INSERT INTO elo_mode_history (user_id, rules, time_sec, elo) VALUES (?, ?, ?, ?)",
+                    (def_id, rules, time_sec, mnew_d),
+                )
+                conn.commit()
 
 
 def build_rules_command(rules: str, custom_rules: dict | None = None) -> str:
@@ -559,11 +665,14 @@ def profile_history():
     uid = session.get("user_id")
     if not uid:
         return jsonify({"error": "Not authenticated."}), 401
-    ensure_user_ratings(uid)
+    rules = (request.args.get("rules") or "copenhagen").strip()
+    if rules not in RULE_VARIANTS:
+        rules = "copenhagen"
+    ensure_user_mode_ratings(uid, rules)
     with get_db() as conn:
         rows = conn.execute(
-            "SELECT time_sec, elo, created_at FROM elo_history WHERE user_id = ? ORDER BY id ASC",
-            (uid,),
+            "SELECT time_sec, elo, created_at FROM elo_mode_history WHERE user_id = ? AND rules = ? ORDER BY id ASC",
+            (uid, rules),
         ).fetchall()
     history: dict[str, list[dict]] = {str(tc): [] for tc in TIME_CONTROLS}
     for r in rows:
@@ -963,7 +1072,7 @@ def on_online_move(data):
     if new_state["result"] != "ongoing":
         game["finished"] = True
         if game["rated"] and new_state["result"] in ("attackers_win", "defenders_win", "draw"):
-            update_elo(game["attackers"]["user_id"], game["defenders"]["user_id"], new_state["result"], game["time_sec"])
+            update_elo(game["attackers"]["user_id"], game["defenders"]["user_id"], new_state["result"], game["time_sec"], game.get("rules", "copenhagen"))
     socketio.emit("game_update", {
         "moves": game["moves"],
         "lastMove": move_str,
@@ -1047,7 +1156,7 @@ def on_online_resign():
     game["finished"] = True
     winner = "defenders" if sid == game["attackers"]["sid"] else "attackers"
     if game["rated"]:
-        update_elo(game["attackers"]["user_id"], game["defenders"]["user_id"], f"{winner}_win", game["time_sec"])
+        update_elo(game["attackers"]["user_id"], game["defenders"]["user_id"], f"{winner}_win", game["time_sec"], game.get("rules", "copenhagen"))
     socketio.emit("game_over_online", {"winner": winner, "reason": "Opponent resigned."}, room=room_id)
 
 
@@ -1062,7 +1171,7 @@ def on_disconnect():
             game["finished"] = True
             winner = "defenders" if sid == game["attackers"]["sid"] else "attackers"
             if game["rated"]:
-                update_elo(game["attackers"]["user_id"], game["defenders"]["user_id"], f"{winner}_win", game["time_sec"])
+                update_elo(game["attackers"]["user_id"], game["defenders"]["user_id"], f"{winner}_win", game["time_sec"], game.get("rules", "copenhagen"))
             socketio.emit("game_over_online", {"winner": winner, "reason": "Opponent disconnected."}, room=room_id)
         leave_room(room_id, sid=sid)
 

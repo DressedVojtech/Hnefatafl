@@ -15,6 +15,16 @@ interface Props {
   onBack: () => void;
 }
 
+const MODE_LABELS: Array<{ key: string; label: string }> = [
+  { key: "copenhagen", label: "Copenhagen (11x11)" },
+  { key: "fetlar", label: "Fetlar (11x11)" },
+  { key: "edge_escape", label: "Edge Escape (11x11)" },
+  { key: "tawlbwrdd", label: "Tawlbwrdd (11x11)" },
+  { key: "tablut", label: "Tablut (9x9)" },
+  { key: "ashton_tablut", label: "Ashton Tablut (9x9)" },
+  { key: "brandubh", label: "Brandubh (7x7)" }
+];
+
 const TC_LABELS: Array<{ key: string; label: string }> = [
   { key: "180", label: "3 min" },
   { key: "300", label: "5 min" },
@@ -60,6 +70,7 @@ function EloChart({ points }: { points: EloHistoryPoint[] }) {
 }
 
 export function ProfilePage({ user, onBack }: Props) {
+  const [selectedRules, setSelectedRules] = useState("copenhagen");
   const [selectedTc, setSelectedTc] = useState("300");
   const [history, setHistory] = useState<Record<string, EloHistoryPoint[]>>({});
   const [friends, setFriends] = useState<FriendUser[]>([]);
@@ -69,9 +80,12 @@ export function ProfilePage({ user, onBack }: Props) {
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
 
   useEffect(() => {
-    getEloHistory().then(setHistory).catch(() => {});
     getFriends().then(setFriends).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    getEloHistory(selectedRules).then(setHistory).catch(() => {});
+  }, [selectedRules]);
 
   const handleAddFriend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -144,7 +158,18 @@ export function ProfilePage({ user, onBack }: Props) {
           <h3 style={{ margin: "0 0 8px", fontSize: 14, color: "#d6d3d1" }}>
             ELO History — {TC_LABELS.find((t) => t.key === selectedTc)?.label}
           </h3>
-          <EloChart points={history[selectedTc] ?? []} />
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
+        {MODE_LABELS.map((m) => (
+          <button
+            key={m.key}
+            className={`btn btn-small ${selectedRules === m.key ? "btn-primary" : ""}`}
+            onClick={() => setSelectedRules(m.key)}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+      <EloChart points={history[selectedTc] ?? []} />
         </div>
 
         <div className="setup-grid">
