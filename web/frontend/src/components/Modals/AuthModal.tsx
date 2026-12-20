@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { loginUser, registerUser, type AuthUser } from "../../api/authApi";
+import {
+  forgotPassword,
+  loginUser,
+  registerUser,
+  type AuthUser
+} from "../../api/authApi";
 
 interface Props {
   visible: boolean;
@@ -8,112 +13,124 @@ interface Props {
 }
 
 export function AuthModal({ visible, onClose, onSuccess }: Props) {
-  const [tab, setTab] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
   const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   if (!visible) return null;
 
-  const submit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setBusy(true);
+    setInfo(null);
+    setSubmitting(true);
     try {
-      const user =
-        tab === "login"
-          ? await loginUser(username, password)
-          : await registerUser(username, password);
-      setUsername("");
-      setPassword("");
-      onSuccess(user);
-      onClose();
+      if (mode === "forgot") {
+        const msg = await forgotPassword(email.trim());
+        setInfo(msg);
+      } else if (mode === "register") {
+        const user = await registerUser(username.trim(), email.trim(), password);
+        onSuccess(user);
+        onClose();
+      } else {
+        const user = await loginUser(username.trim(), password);
+        onSuccess(user);
+        onClose();
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setError(err instanceof Error ? err.message : "Request failed.");
     } finally {
-      setBusy(false);
+      setSubmitting(false);
     }
   };
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 360 }}>
-        <h2>{tab === "login" ? "Sign In" : "Create Account"}</h2>
-        <div className="btn-row" style={{ marginBottom: 14 }}>
-          <button
-            type="button"
-            className={`btn ${tab === "login" ? "btn-primary" : ""}`}
-            onClick={() => {
-              setTab("login");
-              setError(null);
-            }}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            className={`btn ${tab === "register" ? "btn-primary" : ""}`}
-            onClick={() => {
-              setTab("register");
-              setError(null);
-            }}
-          >
-            Register
-          </button>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 380, width: "92%" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+          <h2 style={{ margin: 0 }}>
+            {mode === "login" ? "Sign In" : mode === "register" ? "Create Account" : "Reset Password"}
+          </h2>
+          <button className="btn btn-small" onClick={onClose}>✕</button>
         </div>
 
-        <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <label className="field">
-            <span>Username</span>
-            <input
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
-              minLength={3}
-              maxLength={24}
-              placeholder="your_nick"
-              style={{
-                padding: "8px 10px",
-                borderRadius: 6,
-                border: "1px solid #3c3934",
-                background: "#211f1d",
-                color: "#eee"
-              }}
-            />
-          </label>
+        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {mode !== "forgot" && (
+            <label className="field">
+              <span>Username</span>
+              <input
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                required
+                minLength={3}
+                maxLength={24}
+                style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid #3c3934", background: "#211f1d", color: "#eee" }}
+              />
+            </label>
+          )}
 
-          <label className="field">
-            <span>Password</span>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={4}
-              placeholder="••••"
-              style={{
-                padding: "8px 10px",
-                borderRadius: 6,
-                border: "1px solid #3c3934",
-                background: "#211f1d",
-                color: "#eee"
-              }}
-            />
-          </label>
+          {(mode === "register" || mode === "forgot") && (
+            <label className="field">
+              <span>Email</span>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid #3c3934", background: "#211f1d", color: "#eee" }}
+              />
+            </label>
+          )}
+
+          {mode !== "forgot" && (
+            <label className="field">
+              <span>Password</span>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                minLength={4}
+                style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid #3c3934", background: "#211f1d", color: "#eee" }}
+              />
+            </label>
+          )}
 
           {error && <div style={{ color: "#f87171", fontSize: 13 }}>{error}</div>}
+          {info && <div style={{ color: "#a3e635", fontSize: 13 }}>{info}</div>}
 
-          <div className="btn-row" style={{ marginTop: 6 }}>
-            <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? "Please wait..." : tab === "login" ? "Sign In" : "Create Account"}
-            </button>
-            <button type="button" className="btn" onClick={onClose}>
-              Cancel
-            </button>
-          </div>
+          <button type="submit" className="btn btn-primary" disabled={submitting}>
+            {submitting
+              ? "Please wait..."
+              : mode === "login"
+                ? "Sign In"
+                : mode === "register"
+                  ? "Register"
+                  : "Send Reset Link"}
+          </button>
         </form>
+
+        <div style={{ display: "flex", justifyContent: "space-between", marginTop: 12, fontSize: 13 }}>
+          {mode === "login" ? (
+            <>
+              <button className="btn btn-small" onClick={() => { setMode("register"); setError(null); setInfo(null); }}>
+                Create account
+              </button>
+              <button className="btn btn-small" onClick={() => { setMode("forgot"); setError(null); setInfo(null); }}>
+                Forgot password?
+              </button>
+            </>
+          ) : (
+            <button className="btn btn-small" onClick={() => { setMode("login"); setError(null); setInfo(null); }}>
+              Back to Sign In
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
