@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { verifyEmail, type AuthUser } from "../api/authApi";
 
 interface Props {
@@ -7,29 +7,37 @@ interface Props {
   onContinue: () => void;
 }
 
+// Uchová probíhající/dokončené ověření mimo komponentu, aby StrictMode ani remount nevolaly API 2x
+const verificationCache = new Map<string, Promise<AuthUser>>();
+
+function verifyOnce(token: string): Promise<AuthUser> {
+  const existing = verificationCache.get(token);
+  if (existing) return existing;
+  const req = verifyEmail(token);
+  verificationCache.set(token, req);
+  return req;
+}
+
 export function VerifyEmailPage({ token, onVerified, onContinue }: Props) {
   const [status, setStatus] = useState<"loading" | "ok" | "error">("loading");
   const [message, setMessage] = useState("Verifying your email address...");
-  const calledRef = useRef(false);
 
   useEffect(() => {
-    if (calledRef.current) return;
-    calledRef.current = true;
-    let active = true;
-    verifyEmail(token)
+    let alive = true;
+    verifyOnce(token)
       .then((user) => {
-        if (!active) return;
+        if (!alive) return;
         setStatus("ok");
         setMessage("Your email has been verified and your account is now active!");
         onVerified(user);
       })
       .catch((err) => {
-        if (!active) return;
+        if (!alive) return;
         setStatus("error");
-        setMessage(err instanceof Error ? err.message : "Verification link is invalid or expired.");
+        setMessage(err instanceof Error ? err.message : "Verification failed.");
       });
     return () => {
-      active = false;
+      alive = false;
     };
   }, [token]);
 
