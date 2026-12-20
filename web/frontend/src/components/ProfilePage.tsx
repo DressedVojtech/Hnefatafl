@@ -13,13 +13,15 @@ import {
   type GameHistoryItem
 } from "../api/authApi";
 
+export type ProfileTab = "elo" | "history" | "friends" | "password";
+
 interface Props {
   user: AuthUser;
+  activeTab: ProfileTab;
   onBack: () => void;
   onOpenReview?: (gameId: string) => void;
+  onFriendsCountChange?: (incomingCount: number) => void;
 }
-
-type ProfileTab = "elo" | "history" | "friends" | "password";
 
 const MODE_LABELS: Array<{ key: string; label: string }> = [
   { key: "copenhagen", label: "Copenhagen (11x11)" },
@@ -40,9 +42,9 @@ const TC_LABELS: Array<{ key: string; label: string }> = [
 
 function EloChart({ points }: { points: EloHistoryPoint[] }) {
   const data = points.length > 0 ? points : [{ elo: 1200, createdAt: "" }];
-  const w = 520;
-  const h = 180;
-  const pad = 28;
+  const w = 640;
+  const h = 220;
+  const pad = 32;
   const elos = data.map((d) => d.elo);
   const minE = Math.min(...elos) - 25;
   const maxE = Math.max(...elos) + 25;
@@ -59,14 +61,15 @@ function EloChart({ points }: { points: EloHistoryPoint[] }) {
       viewBox={`0 0 ${w} ${h}`}
       style={{
         width: "100%",
-        height: "auto",
-        background: "#1b1917",
+        height: 240,
+        background: "#191715",
         borderRadius: 8,
-        border: "1px solid #3c3934"
+        border: "1px solid #3c3934",
+        display: "block"
       }}
     >
-      <text x={8} y={pad + 4} fill="#a8a29e" fontSize={11}>{Math.round(maxE)}</text>
-      <text x={8} y={h - pad} fill="#a8a29e" fontSize={11}>{Math.round(minE)}</text>
+      <text x={8} y={pad + 4} fill="#a8a29e" fontSize={12}>{Math.round(maxE)}</text>
+      <text x={8} y={h - pad} fill="#a8a29e" fontSize={12}>{Math.round(minE)}</text>
       <polyline fill="none" stroke="#a3e635" strokeWidth={2.5} points={coords.join(" ")} />
       {data.map((d, i) => {
         const [cx, cy] = coords[i].split(",").map(Number);
@@ -76,8 +79,7 @@ function EloChart({ points }: { points: EloHistoryPoint[] }) {
   );
 }
 
-export function ProfilePage({ user, onBack, onOpenReview }: Props) {
-  const [tab, setTab] = useState<ProfileTab>("elo");
+export function ProfilePage({ user, activeTab, onBack, onOpenReview, onFriendsCountChange }: Props) {
   const [selectedRules, setSelectedRules] = useState("copenhagen");
   const [selectedTc, setSelectedTc] = useState("300");
   const [history, setHistory] = useState<Record<string, EloHistoryPoint[]>>({});
@@ -96,6 +98,7 @@ export function ProfilePage({ user, onBack, onOpenReview }: Props) {
         setFriends(res.friends);
         setIncoming(res.incoming);
         setOutgoing(res.outgoing);
+        onFriendsCountChange?.(res.incoming.length);
       })
       .catch(() => {});
   };
@@ -106,8 +109,14 @@ export function ProfilePage({ user, onBack, onOpenReview }: Props) {
   }, []);
 
   useEffect(() => {
-    getEloHistory(selectedRules).then(setHistory).catch(() => {});
-  }, [selectedRules]);
+    setMsg(null);
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (activeTab === "elo") {
+      getEloHistory(selectedRules).then(setHistory).catch(() => {});
+    }
+  }, [selectedRules, activeTab]);
 
   const handleAddFriend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -157,286 +166,208 @@ export function ProfilePage({ user, onBack, onOpenReview }: Props) {
     });
   };
 
-  const navItems: Array<[ProfileTab, string]> = [
-    ["elo", "ELO & Stats"],
-    ["history", `Game History (${games.length})`],
-    ["friends", `Friends${incoming.length ? ` (${incoming.length})` : ""}`],
-    ["password", "Change Password"]
-  ];
-
   return (
-    <section className="setup-screen">
-      <div
-        className="setup-card"
-        style={{
-          width: "100%",
-          maxWidth: "100%",
-          height: "min(680px, 85vh)",
-          display: "flex",
-          flexDirection: "column",
-          overflow: "hidden",
-          boxSizing: "border-box"
-        }}
-      >
-        <div className="setup-header setup-header-row" style={{ flexShrink: 0, marginBottom: 14 }}>
-          <div>
-            <h1>{user.username}</h1>
-            <p>Player profile, ratings, game history & friends</p>
-          </div>
-          <button className="btn btn-small" onClick={onBack}>Back</button>
+    <div style={{ maxWidth: 1040, width: "100%", margin: "0 auto", padding: "24px 28px", boxSizing: "border-box" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+        <div>
+          <h1 style={{ margin: 0, fontSize: 26 }}>{user.username}</h1>
+          <p style={{ margin: "4px 0 0", color: "#a8a29e", fontSize: 14 }}>
+            {activeTab === "elo" && "Ratings & ELO progression per rule variant"}
+            {activeTab === "history" && "Saved matches & shareable game reviews"}
+            {activeTab === "friends" && "Manage friends & pending requests"}
+            {activeTab === "password" && "Update account password"}
+          </p>
         </div>
+        <button className="btn btn-small" onClick={onBack}>Back</button>
+      </div>
 
-        {/* Tělo s pevným levým sidebarem a scrollovatelným pravým obsahem */}
-        <div style={{ display: "flex", gap: 20, flex: 1, minHeight: 0, borderTop: "1px solid #3c3934", paddingTop: 16 }}>
-          {/* Levý sidebar */}
-          <aside
-            style={{
-              width: 190,
-              flexShrink: 0,
-              display: "flex",
-              flexDirection: "column",
-              gap: 6,
-              borderRight: "1px solid #3c3934",
-              paddingRight: 16
-            }}
-          >
-            {navItems.map(([key, label]) => {
-              const active = tab === key;
+      {msg && (
+        <div
+          style={{
+            marginBottom: 16,
+            padding: "10px 14px",
+            borderRadius: 7,
+            background: msg.err ? "#450a0a" : "#1a2e05",
+            color: msg.err ? "#fca5a5" : "#bef264",
+            fontSize: 13.5
+          }}
+        >
+          {msg.text}
+        </div>
+      )}
+
+      {activeTab === "elo" && (
+        <div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 16 }}>
+            {MODE_LABELS.map((m) => (
+              <button
+                key={m.key}
+                className={`btn btn-small ${selectedRules === m.key ? "btn-primary" : ""}`}
+                onClick={() => setSelectedRules(m.key)}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 12, marginBottom: 20 }}>
+            {TC_LABELS.map((tc) => {
+              const r = user.ratings?.[tc.key] ?? { elo: 1200, wins: 0, draws: 0, losses: 0 };
+              const active = selectedTc === tc.key;
               return (
                 <button
-                  key={key}
-                  className={`btn btn-small ${active ? "btn-primary" : ""}`}
+                  key={tc.key}
+                  onClick={() => setSelectedTc(tc.key)}
                   style={{
-                    justifyContent: "flex-start",
                     textAlign: "left",
-                    padding: "10px 12px",
-                    fontSize: 13.5,
-                    fontWeight: active ? 600 : 400
+                    padding: 14,
+                    borderRadius: 8,
+                    border: active ? "1.5px solid #a3e635" : "1px solid #3c3934",
+                    background: "#191715",
+                    color: "#e7e5e4",
+                    cursor: "pointer"
                   }}
-                  onClick={() => { setTab(key); setMsg(null); }}
                 >
-                  {label}
+                  <div style={{ fontSize: 12, color: "#a8a29e" }}>{tc.label}</div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: "#a3e635" }}>{r.elo}</div>
+                  <div style={{ fontSize: 11, color: "#a8a29e" }}>W {r.wins} / D {r.draws} / L {r.losses}</div>
                 </button>
               );
             })}
-          </aside>
+          </div>
 
-          {/* Pravý obsah */}
-          <main style={{ flex: 1, minWidth: 0, overflowY: "auto", paddingRight: 4 }}>
-            {msg && (
+          <div style={{ marginBottom: 8, fontWeight: 600 }}>
+            ELO History — {TC_LABELS.find((t) => t.key === selectedTc)?.label}
+          </div>
+          <EloChart points={history[selectedTc] ?? []} />
+        </div>
+      )}
+
+      {activeTab === "history" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {games.length === 0 ? (
+            <div style={{ color: "#9ca3af", padding: 32, textAlign: "center", background: "#191715", borderRadius: 8, border: "1px solid #33302b" }}>
+              No saved games yet.
+            </div>
+          ) : (
+            games.map((g) => (
               <div
+                key={g.id}
                 style={{
-                  marginBottom: 14,
-                  padding: "8px 12px",
-                  borderRadius: 6,
-                  background: msg.err ? "#450a0a" : "#1a2e05",
-                  color: msg.err ? "#fca5a5" : "#bef264",
-                  fontSize: 13
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 12,
+                  padding: "12px 16px",
+                  background: "#191715",
+                  border: "1px solid #33302b",
+                  borderRadius: 8,
+                  flexWrap: "wrap"
                 }}
               >
-                {msg.text}
-              </div>
-            )}
-
-            {/* TAB: ELO */}
-            {tab === "elo" && (
-              <div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 14 }}>
-                  {MODE_LABELS.map((m) => (
-                    <button
-                      key={m.key}
-                      className={`btn btn-small ${selectedRules === m.key ? "btn-primary" : ""}`}
-                      onClick={() => setSelectedRules(m.key)}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 10, marginBottom: 18 }}>
-                  {TC_LABELS.map((tc) => {
-                    const r = user.ratings?.[tc.key] ?? { elo: 1200, wins: 0, draws: 0, losses: 0 };
-                    const active = selectedTc === tc.key;
-                    return (
-                      <button
-                        key={tc.key}
-                        onClick={() => setSelectedTc(tc.key)}
-                        style={{
-                          textAlign: "left",
-                          padding: 12,
-                          borderRadius: 8,
-                          border: active ? "1.5px solid #a3e635" : "1px solid #3c3934",
-                          background: "#1b1917",
-                          color: "#e7e5e4",
-                          cursor: "pointer"
-                        }}
-                      >
-                        <div style={{ fontSize: 12, color: "#a8a29e" }}>{tc.label}</div>
-                        <div style={{ fontSize: 22, fontWeight: 700, color: "#a3e635" }}>{r.elo}</div>
-                        <div style={{ fontSize: 11, color: "#a8a29e" }}>W {r.wins} / D {r.draws} / L {r.losses}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div style={{ marginBottom: 8, fontWeight: 600 }}>
-                  ELO History — {TC_LABELS.find((t) => t.key === selectedTc)?.label}
-                </div>
-                <EloChart points={history[selectedTc] ?? []} />
-              </div>
-            )}
-
-            {/* TAB: GAME HISTORY */}
-            {tab === "history" && (
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {games.length === 0 ? (
-                  <div style={{ color: "#9ca3af", padding: 24, textAlign: "center" }}>No saved games yet.</div>
-                ) : (
-                  games.map((g) => (
-                    <div
-                      key={g.id}
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: 12,
-                        padding: "10px 14px",
-                        background: "#1b1917",
-                        border: "1px solid #3c3934",
-                        borderRadius: 8,
-                        flexWrap: "wrap"
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontWeight: 600 }}>
-                          {g.attackers_name} vs {g.defenders_name}
-                        </div>
-                        <div style={{ fontSize: 12, color: "#a8a29e" }}>
-                          {g.rules} · {g.time_sec === 0 ? "Unlimited" : `${g.time_sec / 60} min`} · {g.result.replace("_", " ")} · {new Date(g.created_at).toLocaleString()}
-                        </div>
-                      </div>
-                      <div style={{ display: "flex", gap: 8 }}>
-                        <button
-                          className="btn btn-small btn-primary"
-                          onClick={() => {
-                            if (onOpenReview) onOpenReview(g.id);
-                            else window.location.href = `/game-review/${g.id}`;
-                          }}
-                        >
-                          Review
-                        </button>
-                        <button className="btn btn-small" onClick={() => copyShareLink(g.id)}>
-                          Copy Link
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
-
-            {/* TAB: FRIENDS */}
-            {tab === "friends" && (
-              <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-                <form onSubmit={handleAddFriend} style={{ display: "flex", gap: 8 }}>
-                  <input
-                    type="text"
-                    placeholder="Username..."
-                    value={friendName}
-                    onChange={(e) => setFriendName(e.target.value)}
-                    required
-                    style={{
-                      flex: 1,
-                      padding: "8px 12px",
-                      borderRadius: 6,
-                      border: "1px solid #3c3934",
-                      background: "#1b1917",
-                      color: "#e7e5e4"
-                    }}
-                  />
-                  <button className="btn btn-primary" type="submit">Send Request</button>
-                </form>
-
-                {incoming.length > 0 && (
-                  <div>
-                    <div style={{ fontWeight: 600, marginBottom: 8, color: "#a3e635" }}>Incoming Requests</div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                      {incoming.map((r) => (
-                        <div
-                          key={r.id}
-                          style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            padding: "8px 12px",
-                            background: "#1b1917",
-                            border: "1px solid #3c3934",
-                            borderRadius: 6
-                          }}
-                        >
-                          <span>{r.username} ({r.elo})</span>
-                          <div style={{ display: "flex", gap: 6 }}>
-                            <button className="btn btn-small btn-primary" onClick={() => handleRespond(r.id, true)}>Accept</button>
-                            <button className="btn btn-small" onClick={() => handleRespond(r.id, false)}>Decline</button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
                 <div>
-                  <div style={{ fontWeight: 600, marginBottom: 8 }}>Your Friends</div>
-                  {friends.length === 0 ? (
-                    <div style={{ color: "#9ca3af", fontSize: 13 }}>No friends yet.</div>
-                  ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                      {friends.map((f) => (
-                        <div
-                          key={f.id}
-                          style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            padding: "8px 12px",
-                            background: "#1b1917",
-                            border: "1px solid #3c3934",
-                            borderRadius: 6
-                          }}
-                        >
-                          <span>{f.username} <span style={{ color: "#a3e635" }}>({f.elo})</span></span>
-                          <button className="btn btn-small" onClick={() => handleRemoveFriend(f.id)}>Remove</button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {outgoing.length > 0 && (
-                  <div style={{ fontSize: 12, color: "#9ca3af" }}>
-                    Pending sent: {outgoing.map((o) => o.username).join(", ")}
+                  <div style={{ fontWeight: 600 }}>
+                    {g.attackers_name} vs {g.defenders_name}
                   </div>
-                )}
+                  <div style={{ fontSize: 12, color: "#a8a29e" }}>
+                    {g.rules} · {g.time_sec === 0 ? "Unlimited" : `${g.time_sec / 60} min`} · {g.result.replace("_", " ")} · {new Date(g.created_at).toLocaleString()}
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button
+                    className="btn btn-small btn-primary"
+                    onClick={() => {
+                      if (onOpenReview) onOpenReview(g.id);
+                      else window.location.href = `/game-review/${g.id}`;
+                    }}
+                  >
+                    Review
+                  </button>
+                  <button className="btn btn-small" onClick={() => copyShareLink(g.id)}>
+                    Copy Link
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {activeTab === "friends" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 18, maxWidth: 680 }}>
+          <form onSubmit={handleAddFriend} style={{ display: "flex", gap: 8 }}>
+            <input
+              type="text"
+              placeholder="Username..."
+              value={friendName}
+              onChange={(e) => setFriendName(e.target.value)}
+              required
+              style={{
+                flex: 1,
+                padding: "9px 12px",
+                borderRadius: 7,
+                border: "1px solid #3c3934",
+                background: "#191715",
+                color: "#e7e5e4"
+              }}
+            />
+            <button className="btn btn-primary" type="submit">Send Request</button>
+          </form>
+
+          {incoming.length > 0 && (
+            <div>
+              <div style={{ fontWeight: 600, marginBottom: 8, color: "#a3e635" }}>Incoming Requests</div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                {incoming.map((r) => (
+                  <div key={r.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", background: "#191715", border: "1px solid #3c3934", borderRadius: 7 }}>
+                    <span>{r.username} ({r.elo})</span>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button className="btn btn-small btn-primary" onClick={() => handleRespond(r.id, true)}>Accept</button>
+                      <button className="btn btn-small" onClick={() => handleRespond(r.id, false)}>Decline</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <div style={{ fontWeight: 600, marginBottom: 8 }}>Your Friends</div>
+            {friends.length === 0 ? (
+              <div style={{ color: "#9ca3af", fontSize: 13 }}>No friends yet.</div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                {friends.map((f) => (
+                  <div key={f.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", background: "#191715", border: "1px solid #3c3934", borderRadius: 7 }}>
+                    <span>{f.username} <span style={{ color: "#a3e635" }}>({f.elo})</span></span>
+                    <button className="btn btn-small" onClick={() => handleRemoveFriend(f.id)}>Remove</button>
+                  </div>
+                ))}
               </div>
             )}
+          </div>
 
-            {/* TAB: PASSWORD */}
-            {tab === "password" && (
-              <form onSubmit={handleChangePw} style={{ display: "flex", flexDirection: "column", gap: 10, maxWidth: 360 }}>
-                <label className="field">
-                  <span>Current password</span>
-                  <input type="password" value={oldPw} onChange={(e) => setOldPw(e.target.value)} required />
-                </label>
-                <label className="field">
-                  <span>New password</span>
-                  <input type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} required />
-                </label>
-                <button className="btn btn-primary" type="submit">Update Password</button>
-              </form>
-            )}
-          </main>
+          {outgoing.length > 0 && (
+            <div style={{ fontSize: 12, color: "#9ca3af" }}>
+              Pending sent: {outgoing.map((o) => o.username).join(", ")}
+            </div>
+          )}
         </div>
-      </div>
-    </section>
+      )}
+
+      {activeTab === "password" && (
+        <form onSubmit={handleChangePw} style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 380 }}>
+          <label className="field">
+            <span>Current password</span>
+            <input type="password" value={oldPw} onChange={(e) => setOldPw(e.target.value)} required />
+          </label>
+          <label className="field">
+            <span>New password</span>
+            <input type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} required />
+          </label>
+          <button className="btn btn-primary" type="submit">Update Password</button>
+        </form>
+      )}
+    </div>
   );
 }
