@@ -1,4 +1,3 @@
-import { MovesList } from "./MovesList";
 import { ReviewControls } from "./ReviewControls";
 
 interface Props {
@@ -6,7 +5,7 @@ interface Props {
   statusText: string;
   pvText: string;
   reviewBadge: { text: string; cls: string } | null;
-  moves: string[];
+  movesCount: number;
   activePly: number;
   isReviewMode: boolean;
   isGameEnded: boolean;
@@ -46,17 +45,10 @@ export function Sidebar(p: Props) {
       </div>
 
       {p.isReviewMode && (
-        <ReviewControls ply={p.activePly} total={p.moves.length} onJump={p.onJumpPly} />
+        <ReviewControls ply={p.activePly} total={p.movesCount} onJump={p.onJumpPly} />
       )}
 
-      <MovesList
-        moves={p.moves}
-        activePly={p.activePly}
-        isReviewMode={p.isReviewMode}
-        onSelectPly={p.onJumpPly}
-      />
-
-      <div className="controls">
+      <div className="controls" style={{ marginTop: "auto" }}>
         <div className="btn-row">
           {p.isGameEnded && !p.isReviewMode && (
             <button className="btn btn-primary" onClick={p.onReview}>

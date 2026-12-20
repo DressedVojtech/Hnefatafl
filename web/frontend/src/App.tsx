@@ -15,6 +15,43 @@ import { useGameClock } from "./hooks/useGameClock";
 import { useSocket } from "./hooks/useSocket";
 import type { GameConfig, GameState, PlayerInfo, Side } from "./types/game";
 
+function sampleBotThinkMs(remainingSec: number, unlimited: boolean): number {
+  const u1 = Math.max(1e-6, Math.random());
+  const u2 = Math.random();
+  const z = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+  // Log-normální: medián ~1400 ms, pravý ocas občas až ~5500 ms
+  const rawMs = Math.exp(Math.log(1400) + 0.58 * z);
+  const clamped = Math.max(500, Math.min(6000, rawMs));
+  if (!unlimited && remainingSec < 15) return Math.min(clamped, 750);
+  if (!unlimited && remainingSec < 40) return Math.min(clamped, 1800);
+  return clamped;
+}
+
+function formatMoveWithCaptures(
+  moveStr: string,
+  prevBoard: string[][] | undefined,
+  nextBoard: string[][] | undefined
+): string {
+  if (!prevBoard || !nextBoard || !moveStr.includes("-")) return moveStr;
+  const files = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"];
+  const size = prevBoard.length;
+  const [fromSq] = moveStr.split("-");
+  const captured: string[] = [];
+
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      const sq = `${files[c]}${size - r}`;
+      if (sq === fromSq) continue;
+      const before = prevBoard[r]?.[c];
+      const after = nextBoard[r]?.[c];
+      const wasPiece = before === "X" || before === "O" || before === "K";
+      const isPiece = after === "X" || after === "O" || after === "K";
+      if (wasPiece && !isPiece) captured.push(sq);
+    }
+  }
+  return captured.length ? `${moveStr}x${captured.join("/")}` : moveStr;
+}
+
 function formatClock(sec: number, unlimited: boolean) {
   if (unlimited) return "∞";
   const s = Math.max(0, Math.floor(sec));
@@ -53,6 +90,8 @@ export function App() {
   const [screen, setScreen] = useState<"setup" | "game">("setup");
   const [config, setConfig] = useState<GameConfig | null>(null);
   const [moves, setMoves] = useState<string[]>([]);
+  const [moveNotations, setMoveNotations] = useState<string[]>([]);
+  const prevBoardRef = useRef<string[][] | undefined>(undefined);
   const [state, setState] = useState<GameState | null>(null);
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [premove, setPremove] = useState<string | null>(null);
@@ -109,6 +148,8 @@ export function App() {
       setMyOnlineSide(data.side);
       setOnlinePlayers(data.players);
       setMoves(data.moves);
+      setMoveNotations(data.moves);
+      prevBoardRef.current = data.state.board;
       setState(data.state);
       setSelectedSquare(null);
       setPremove(null);
@@ -118,7 +159,10 @@ export function App() {
       );
     },
     onGameUpdate: (data) => {
+      const notation = formatMoveWithCaptures(data.lastMove, prevBoardRef.current, data.state.board);
+      prevBoardRef.current = data.state.board;
       setMoves(data.moves);
+      setMoveNotations((prev) => [...prev, notation]);
       setState(data.state);
       setSelectedSquare(null);
       if (data.state.result === "attackers_win") finishGame("Attackers Win!", "The King has been captured.");
@@ -144,6 +188,16 @@ export function App() {
 
   const loadState = useCallback(async (nextMoves: string[], cfg: GameConfig) => {
     const s = await fetchState(nextMoves, cfg.rules, cfg.customRules);
+    if (nextMoves.length > 0 && prevBoardRef.current) {
+      const last = nextMoves[nextMoves.length - 1];
+      const notation = formatMoveWithCaptures(last, prevBoardRef.current, s.board);
+      setMoveNotations((prev) =>
+        prev.length === nextMoves.length - 1 ? [...prev, notation] : prev.slice(0, nextMoves.length)
+      );
+    } else if (nextMoves.length === 0) {
+      setMoveNotations([]);
+    }
+    prevBoardRef.current = s.board;
     setState(s);
     if (s.result === "attackers_win") finishGame("Attackers Win!", "The King has been captured.");
     else if (s.result === "defenders_win") finishGame("Defenders Win!", "The King has escaped.");
@@ -161,7 +215,8 @@ export function App() {
     if (!isBotTurn || !config || isThinking) return;
     setIsThinking(true);
     setStatusText("Bot is thinking...");
-    const minThinkMs = 650 + Math.floor(Math.random() * 700);
+    const rem = state?.sideToMove === "attackers" ? attackersTime : defendersTime;
+    const minThinkMs = sampleBotThinkMs(rem, config.timeSec === 0);
     const startTs = Date.now();
     analyzePosition(moves, config.rules, config.customRules, config.depth, config.noise)
       .then(async (res) => {
@@ -183,6 +238,8 @@ export function App() {
     setConfig(cfg);
     setScreen("game");
     setMoves([]);
+    setMoveNotations([]);
+    prevBoardRef.current = undefined;
     setSelectedSquare(null);
     setPremove(null);
     setGameOver(null);
@@ -336,7 +393,7 @@ export function App() {
                 {moves.length === 0 ? (
                   <span style={{ color: "#78716c" }}>No moves yet</span>
                 ) : (
-                  moves.map((m, idx) => (
+                  moveNotations.map((m, idx) => (
                     <span
                       key={idx}
                       onClick={() => isReviewMode && setReviewPly(idx + 1)}
@@ -396,7 +453,7 @@ export function App() {
             }
             pvText={displayState?.pv.length ? `PV: ${displayState.pv.join(" ")}` : ""}
             reviewBadge={null}
-            moves={moves}
+            movesCount={moves.length}
             activePly={isReviewMode ? reviewPly : moves.length}
             isReviewMode={isReviewMode}
             isGameEnded={isGameEnded}
@@ -409,7 +466,7 @@ export function App() {
             }}
             onReview={handleEnterReview}
             onExitReview={() => setIsReviewMode(false)}
-            onExportPgn={() => alert(`Moves:\n${moves.join(" ")}`)}
+            onExportPgn={() => alert(`Moves:\n${moveNotations.join(" ")}`)}
             onOfferDraw={() => finishGame("Draw!", "Draw by agreement.")}
             onResign={() => {
               if (isOnline) socket.resign();
