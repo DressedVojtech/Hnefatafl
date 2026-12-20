@@ -65,9 +65,11 @@ export function Sidebar(p: Props) {
         </div>
 
         <div className="btn-row">
-          <button className="btn" onClick={p.onExportPgn}>
-            Export PGN
-          </button>
+          {p.isReviewMode && (
+            <button className="btn" onClick={p.onExportPgn}>
+              Export PGN
+            </button>
+          )}
         </div>
 
         {!p.isReviewMode && !p.isGameEnded && (
