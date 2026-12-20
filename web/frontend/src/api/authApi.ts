@@ -257,6 +257,10 @@ export interface SaveGamePayload {
   side?: "attackers" | "defenders";
   opponent_name?: string;
   opponent_elo?: number | null;
+  attackers_name?: string;
+  defenders_name?: string;
+  attackers_elo?: number | null;
+  defenders_elo?: number | null;
   result: string;
   reason?: string;
   moves: string[];

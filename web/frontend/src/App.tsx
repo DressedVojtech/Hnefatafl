@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getCurrentUser, getGameDetail, logoutUser, type AuthUser } from "./api/authApi";
+import { getCurrentUser, getGameDetail, logoutUser, saveGameRecord, type AuthUser } from "./api/authApi";
 import { analyzePosition, fetchGameReview, fetchState } from "./api/engineApi";
 import { AccountBar } from "./components/AccountBar";
 import { GuestConsentBanner } from "./components/GuestConsentBanner";
@@ -257,8 +257,7 @@ export function App() {
     if (!gameSavedRef.current) {
       const cfg = configRef.current;
       const finalMoves = finalMovesOverride ?? movesRef.current;
-      if (cfg && finalMoves.length > 0 && !userRef.current) {
-        gameSavedRef.current = true;
+      if (cfg && finalMoves.length > 0) {
         const result: "attackers_win" | "defenders_win" | "draw" =
           title.includes("Attackers")
             ? "attackers_win"
@@ -266,66 +265,114 @@ export function App() {
               ? "defenders_win"
               : "draw";
         const botElo = estimateBotElo(cfg.depth, cfg.noise);
-        const op = onlinePlayersRef.current;
-        const mySide = myOnlineSideRef.current;
 
-        let guestSide: "attackers" | "defenders" = "attackers";
-        let opponentName = "Player 2";
-        let opponentElo = 1200;
-        let affectsElo = false;
-        let attackersName: string | undefined;
-        let defendersName: string | undefined;
-        let attackersElo: number | null | undefined;
-        let defendersElo: number | null | undefined;
+        if (!userRef.current) {
+          gameSavedRef.current = true;
+          const op = onlinePlayersRef.current;
+          const mySide = myOnlineSideRef.current;
 
-        if (cfg.mode === "human-vs-bot-def") {
-          guestSide = "attackers";
-          opponentName = `Bot (${botElo})`;
-          opponentElo = botElo;
-          affectsElo = true;
-        } else if (cfg.mode === "human-vs-bot-att") {
-          guestSide = "defenders";
-          opponentName = `Bot (${botElo})`;
-          opponentElo = botElo;
-          affectsElo = true;
-        } else if (cfg.mode === "online-random" && op && mySide) {
-          guestSide = mySide;
-          const opp = mySide === "attackers" ? op.defenders : op.attackers;
-          opponentName = opp.username;
-          opponentElo = opp.elo;
-          affectsElo = true;
-        } else if (cfg.mode === "bot-vs-bot") {
-          attackersName = `Bot (${botElo})`;
-          defendersName = `Bot (${botElo})`;
-          attackersElo = botElo;
-          defendersElo = botElo;
-          affectsElo = false;
-        } else if (cfg.mode === "human-vs-human") {
-          attackersName = "Player 1";
-          defendersName = "Player 2";
-          attackersElo = null;
-          defendersElo = null;
-          affectsElo = false;
+          let guestSide: "attackers" | "defenders" = "attackers";
+          let opponentName = "Player 2";
+          let opponentElo = 1200;
+          let affectsElo = false;
+          let attackersName: string | undefined;
+          let defendersName: string | undefined;
+          let attackersElo: number | null | undefined;
+          let defendersElo: number | null | undefined;
+
+          if (cfg.mode === "human-vs-bot-def") {
+            guestSide = "attackers";
+            opponentName = `Bot (${botElo})`;
+            opponentElo = botElo;
+            affectsElo = true;
+          } else if (cfg.mode === "human-vs-bot-att") {
+            guestSide = "defenders";
+            opponentName = `Bot (${botElo})`;
+            opponentElo = botElo;
+            affectsElo = true;
+          } else if (cfg.mode === "online-random" && op && mySide) {
+            guestSide = mySide;
+            const opp = mySide === "attackers" ? op.defenders : op.attackers;
+            opponentName = opp.username;
+            opponentElo = opp.elo;
+            affectsElo = true;
+          } else if (cfg.mode === "bot-vs-bot") {
+            attackersName = `Bot (${botElo})`;
+            defendersName = `Bot (${botElo})`;
+            attackersElo = botElo;
+            defendersElo = botElo;
+            affectsElo = false;
+          } else if (cfg.mode === "human-vs-human") {
+            attackersName = "Player 1";
+            defendersName = "Player 2";
+            attackersElo = null;
+            defendersElo = null;
+            affectsElo = false;
+          }
+
+          recordGuestGame({
+            rules: cfg.rules,
+            timeSec: cfg.timeSec,
+            mode: cfg.mode,
+            result,
+            reason: subtitle,
+            moves: finalMoves,
+            pgn: moveNotationsRef.current.length ? moveNotationsRef.current.join(" ") : finalMoves.join(" "),
+            opponentName,
+            opponentElo,
+            guestSide,
+            affectsElo,
+            attackersName,
+            defendersName,
+            attackersElo,
+            defendersElo,
+            customRules: cfg.customRules,
+          });
+        } else if (cfg.mode !== "online-random") {
+          gameSavedRef.current = true;
+          if (cfg.mode === "human-vs-bot-def" || cfg.mode === "human-vs-bot-att") {
+            void saveGameRecord({
+              rules: cfg.rules,
+              time_sec: cfg.timeSec,
+              is_rated: false,
+              mode: "vs_bot",
+              side: cfg.mode === "human-vs-bot-def" ? "attackers" : "defenders",
+              opponent_name: `Bot (${botElo})`,
+              opponent_elo: botElo,
+              result,
+              reason: subtitle,
+              moves: finalMoves,
+            }).catch(() => {});
+          } else if (cfg.mode === "human-vs-human") {
+            void saveGameRecord({
+              rules: cfg.rules,
+              time_sec: cfg.timeSec,
+              is_rated: false,
+              mode: "local",
+              attackers_name: "Player 1",
+              defenders_name: "Player 2",
+              attackers_elo: null,
+              defenders_elo: null,
+              result,
+              reason: subtitle,
+              moves: finalMoves,
+            }).catch(() => {});
+          } else if (cfg.mode === "bot-vs-bot") {
+            void saveGameRecord({
+              rules: cfg.rules,
+              time_sec: cfg.timeSec,
+              is_rated: false,
+              mode: "bot_vs_bot",
+              attackers_name: `Bot (${botElo})`,
+              defenders_name: `Bot (${botElo})`,
+              attackers_elo: botElo,
+              defenders_elo: botElo,
+              result,
+              reason: subtitle,
+              moves: finalMoves,
+            }).catch(() => {});
+          }
         }
-
-        recordGuestGame({
-          rules: cfg.rules,
-          timeSec: cfg.timeSec,
-          mode: cfg.mode,
-          result,
-          reason: subtitle,
-          moves: finalMoves,
-          pgn: moveNotationsRef.current.length ? moveNotationsRef.current.join(" ") : finalMoves.join(" "),
-          opponentName,
-          opponentElo,
-          guestSide,
-          affectsElo,
-          attackersName,
-          defendersName,
-          attackersElo,
-          defendersElo,
-          customRules: cfg.customRules,
-        });
       }
     }
 
@@ -788,7 +835,20 @@ export function App() {
         onConfirm={() => {
           if (confirmAction === "resign") {
             if (isOnline) socket.resign();
-            else finishGame("Resigned", "Match ended by resignation.");
+            else {
+              const cfg = configRef.current;
+              const loser: Side =
+                cfg?.mode === "human-vs-bot-def"
+                  ? "attackers"
+                  : cfg?.mode === "human-vs-bot-att"
+                    ? "defenders"
+                    : (state?.sideToMove ?? "attackers");
+              if (loser === "attackers") {
+                finishGame("Defenders Win!", "Attackers resigned.");
+              } else {
+                finishGame("Attackers Win!", "Defenders resigned.");
+              }
+            }
           }
           if (confirmAction === "draw") {
             finishGame("Draw!", "Draw by agreement.");

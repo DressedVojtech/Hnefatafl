@@ -1355,6 +1355,29 @@ def on_accept_rematch():
     start_online_game(new_att, new_dfn, game["rules"], game["rated"], game["time_sec"])
 
 
+def _save_online_game(game: dict, winner: str, reason: str) -> None:
+    if not game.get("moves"):
+        return
+    att = game["attackers"]
+    dfn = game["defenders"]
+    save_game_record(
+        owner_id=att.get("user_id") or dfn.get("user_id"),
+        mode="online",
+        rules=game.get("rules", "copenhagen"),
+        time_sec=game.get("time_sec", 0),
+        is_rated=bool(game.get("rated")),
+        att_id=att.get("user_id"),
+        def_id=dfn.get("user_id"),
+        att_name=att.get("username") or att.get("name") or "Guest",
+        def_name=dfn.get("username") or dfn.get("name") or "Guest",
+        att_elo=att.get("elo"),
+        def_elo=dfn.get("elo"),
+        result=f"{winner}_win",
+        moves_list=list(game["moves"]),
+        reason=reason,
+    )
+
+
 @socketio.on("online_resign")
 def on_online_resign():
     sid = request.sid
@@ -1368,6 +1391,7 @@ def on_online_resign():
     winner = "defenders" if sid == game["attackers"]["sid"] else "attackers"
     if game["rated"]:
         update_elo(game["attackers"]["user_id"], game["defenders"]["user_id"], f"{winner}_win", game["time_sec"], game.get("rules", "copenhagen"))
+    _save_online_game(game, winner, "Opponent resigned.")
     socketio.emit("game_over_online", {"winner": winner, "reason": "Opponent resigned."}, room=room_id)
 
 
@@ -1383,6 +1407,7 @@ def on_disconnect():
             winner = "defenders" if sid == game["attackers"]["sid"] else "attackers"
             if game["rated"]:
                 update_elo(game["attackers"]["user_id"], game["defenders"]["user_id"], f"{winner}_win", game["time_sec"], game.get("rules", "copenhagen"))
+            _save_online_game(game, winner, "Opponent disconnected.")
             socketio.emit("game_over_online", {"winner": winner, "reason": "Opponent disconnected."}, room=room_id)
         leave_room(room_id, sid=sid)
 
@@ -1516,7 +1541,13 @@ def api_save_game():
     uname = user_dict.get("username", "Player")
     uelo = user_dict.get("elo")
     side = data.get("side")
-    if side == "defenders":
+    if mode in ("local", "bot_vs_bot") and (data.get("attackers_name") or data.get("defenders_name")):
+        att_id, def_id = None, None
+        att_name = str(data.get("attackers_name") or "Player 1")
+        def_name = str(data.get("defenders_name") or "Player 2")
+        att_elo = data.get("attackers_elo")
+        def_elo = data.get("defenders_elo")
+    elif side == "defenders":
         att_id, def_id = None, uid
         att_name, def_name = str(data.get("opponent_name") or "Bot"), uname
         att_elo, def_elo = data.get("opponent_elo"), uelo
