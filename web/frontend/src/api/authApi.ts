@@ -38,7 +38,7 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
   return data.user ?? null;
 }
 
-export async function getEloHistory(): Promise<Record<string, EloHistoryPoint[]>> {
+export async function getEloHistory(rules = "copenhagen"): Promise<Record<string, EloHistoryPoint[]>> {
   const res = await fetch("/api/profile/history", { credentials: "include" });
   if (!res.ok) return {};
   const data = await res.json();
