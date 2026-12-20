@@ -26,7 +26,7 @@ export function AccountBar({
         fontSize: 14
       }}
     >
-      <div style={{ fontWeight: 700, letterSpacing: 0.4 }} style={{ all: "unset", cursor: "pointer", fontWeight: 700, fontSize: 16, color: "#f5f5f4", letterSpacing: 0.3 }} onClick={() => onGoHome?.()}>Hnefatafl</button>/div>
+      <button type="button" onClick={() => onGoHome?.()} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontWeight: 700, fontSize: 16, color: "#f5f5f4", letterSpacing: 0.4 }}>Hnefatafl</button>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         {user ? (
           <>

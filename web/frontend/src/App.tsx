@@ -212,7 +212,6 @@ export function App() {
     setNavSection("play");
     setPlaySub("online");
     setProfileTarget(null);
-    setReviewGameId(null);
     if (window.location.pathname !== "/") {
       window.history.pushState({}, "", "/");
       window.dispatchEvent(new PopStateEvent("popstate"));
