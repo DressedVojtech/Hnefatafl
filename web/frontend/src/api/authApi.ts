@@ -155,3 +155,34 @@ export async function checkPendingVerification(): Promise<AuthUser | null> {
   const data = await res.json();
   return data.verified && data.user ? data.user : null;
 }
+
+
+export interface FriendsOverview {
+  friends: FriendUser[];
+  incoming: FriendUser[];
+  outgoing: FriendUser[];
+}
+
+export async function getFriendsOverview(): Promise<FriendsOverview> {
+  const res = await fetch("/api/friends", { credentials: "include" });
+  if (!res.ok) return { friends: [], incoming: [], outgoing: [] };
+  const data = await res.json();
+  return {
+    friends: data.friends ?? [],
+    incoming: data.incoming ?? [],
+    outgoing: data.outgoing ?? [],
+  };
+}
+
+export async function respondFriendRequest(friendId: number, accept: boolean): Promise<void> {
+  const res = await fetch("/api/friends/respond", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ friendId, accept }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || "Failed to respond to request.");
+  }
+}

@@ -34,7 +34,16 @@ def get_db():
     return conn
 
 
-def init_db():
+def def _ensure_friends_status_column():
+    with get_db() as conn:
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(friends)").fetchall()]
+        if "status" not in cols:
+            conn.execute("ALTER TABLE friends ADD COLUMN status TEXT NOT NULL DEFAULT 'accepted'")
+            conn.commit()
+
+
+init_db()
+_ensure_friends_status_column():
     with get_db() as conn:
         conn.execute(
             """
@@ -81,6 +90,7 @@ def init_db():
             CREATE TABLE IF NOT EXISTS friends (
                 user_id INTEGER NOT NULL,
                 friend_id INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 PRIMARY KEY (user_id, friend_id),
                 FOREIGN KEY (user_id) REFERENCES users(id),
@@ -591,17 +601,41 @@ def friends_list():
     if not uid:
         return jsonify({"error": "Not authenticated."}), 401
     with get_db() as conn:
-        rows = conn.execute(
+        accepted = conn.execute(
             """
             SELECT u.id, u.username, u.elo, u.wins, u.losses, u.draws
             FROM friends f
             JOIN users u ON u.id = f.friend_id
-            WHERE f.user_id = ?
+            WHERE f.user_id = ? AND f.status = 'accepted'
             ORDER BY u.username ASC
             """,
             (uid,),
         ).fetchall()
-    return jsonify({"friends": [dict(r) for r in rows]})
+        incoming = conn.execute(
+            """
+            SELECT u.id, u.username, u.elo, u.wins, u.losses, u.draws
+            FROM friends f
+            JOIN users u ON u.id = f.user_id
+            WHERE f.friend_id = ? AND f.status = 'pending'
+            ORDER BY u.username ASC
+            """,
+            (uid,),
+        ).fetchall()
+        outgoing = conn.execute(
+            """
+            SELECT u.id, u.username, u.elo, u.wins, u.losses, u.draws
+            FROM friends f
+            JOIN users u ON u.id = f.friend_id
+            WHERE f.user_id = ? AND f.status = 'pending'
+            ORDER BY u.username ASC
+            """,
+            (uid,),
+        ).fetchall()
+    return jsonify({
+        "friends": [dict(r) for r in accepted],
+        "incoming": [dict(r) for r in incoming],
+        "outgoing": [dict(r) for r in outgoing],
+    })
 
 
 @app.route("/api/friends/add", methods=["POST"])
@@ -617,10 +651,53 @@ def friends_add():
             return jsonify({"error": "User not found."}), 404
         if target["id"] == uid:
             return jsonify({"error": "You cannot add yourself."}), 400
-        conn.execute(
-            "INSERT OR IGNORE INTO friends (user_id, friend_id) VALUES (?, ?)",
-            (uid, target["id"]),
-        )
+        if target["id"] == uid:
+            return jsonify({"error": "You cannot add yourself."}), 400
+        existing = conn.execute(
+            "SELECT status FROM friends WHERE (user_id = ? AND friend_id = ?) OR (user_id = ? AND friend_id = ?)",
+            (uid, target["id"], target["id"], uid),
+        ).fetchone()
+        if existing and existing["status"] == "accepted":
+            return jsonify({"error": "Already friends."}), 409
+        # Pokud nám druhá strana už poslala žádost, rovnou přijmout obě strany
+        reverse = conn.execute(
+            "SELECT 1 FROM friends WHERE user_id = ? AND friend_id = ? AND status = 'pending'",
+            (target["id"], uid),
+        ).fetchone()
+        if reverse:
+            conn.execute("UPDATE friends SET status = 'accepted' WHERE user_id = ? AND friend_id = ?", (target["id"], uid))
+            conn.execute("INSERT OR REPLACE INTO friends (user_id, friend_id, status) VALUES (?, ?, 'accepted')", (uid, target["id"]))
+        else:
+            conn.execute("INSERT OR IGNORE INTO friends (user_id, friend_id, status) VALUES (?, ?, 'pending')", (uid, target["id"]))
+        conn.commit()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/friends/respond", methods=["POST"])
+def friends_respond():
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify({"error": "Not authenticated."}), 401
+    data = request.get_json(force=True) or {}
+    from_id = data.get("friendId")
+    accept = bool(data.get("accept", False))
+    with get_db() as conn:
+        if accept:
+            cur = conn.execute(
+                "UPDATE friends SET status = 'accepted' WHERE user_id = ? AND friend_id = ? AND status = 'pending'",
+                (from_id, uid),
+            )
+            if cur.rowcount == 0:
+                return jsonify({"error": "Friend request not found."}), 404
+            conn.execute(
+                "INSERT OR REPLACE INTO friends (user_id, friend_id, status) VALUES (?, ?, 'accepted')",
+                (uid, from_id),
+            )
+        else:
+            conn.execute(
+                "DELETE FROM friends WHERE user_id = ? AND friend_id = ? AND status = 'pending'",
+                (from_id, uid),
+            )
         conn.commit()
     return jsonify({"ok": True})
 
@@ -633,7 +710,7 @@ def friends_remove():
     data = request.get_json(force=True) or {}
     friend_id = data.get("friendId")
     with get_db() as conn:
-        conn.execute("DELETE FROM friends WHERE user_id = ? AND friend_id = ?", (uid, friend_id))
+        conn.execute("DELETE FROM friends WHERE (user_id = ? AND friend_id = ?) OR (user_id = ? AND friend_id = ?)", (uid, friend_id, friend_id, uid))
         conn.commit()
     return jsonify({"ok": True})
 
@@ -992,3 +1069,61 @@ def on_disconnect():
 
 if __name__ == "__main__":
     socketio.run(app, host="0.0.0.0", port=5000, debug=True, allow_unsafe_werkzeug=True)
+
+
+user_id_to_sid = {}
+
+
+@socketio.on("register_user")
+def on_register_user():
+    uid = session.get("user_id")
+    if uid:
+        user_id_to_sid[uid] = request.sid
+
+
+@socketio.on("challenge_friend")
+def on_challenge_friend(data):
+    uid = session.get("user_id")
+    if not uid:
+        return emit("error_msg", {"message": "Sign in to challenge a friend."})
+    friend_id = data.get("friendId")
+    rules = data.get("rules", "fetlar")
+    time_sec = int(data.get("timeSec", 300))
+    is_rated = bool(data.get("rated", False))
+    target_sid = user_id_to_sid.get(friend_id)
+    if not target_sid:
+        return emit("error_msg", {"message": "Friend is currently offline."})
+    me = get_user_dict(uid)
+    emit(
+        "friend_challenge_received",
+        {
+            "fromId": uid,
+            "fromUsername": me["username"] if me else "Player",
+            "fromElo": me["elo"] if me else 1200,
+            "rules": rules,
+            "timeSec": time_sec,
+            "rated": is_rated,
+        },
+        to=target_sid,
+    )
+
+
+@socketio.on("accept_friend_challenge")
+def on_accept_friend_challenge(data):
+    uid = session.get("user_id")
+    if not uid:
+        return
+    challenger_id = data.get("fromId")
+    rules = data.get("rules", "fetlar")
+    time_sec = int(data.get("timeSec", 300))
+    is_rated = bool(data.get("rated", False))
+    challenger_sid = user_id_to_sid.get(challenger_id)
+    if not challenger_sid:
+        return emit("error_msg", {"message": "Challenger is no longer online."})
+    c_user = get_user_dict(challenger_id)
+    m_user = get_user_dict(uid)
+    if not c_user or not m_user:
+        return
+    att = {"sid": challenger_sid, "user_id": challenger_id, "username": c_user["username"], "elo": get_user_rating(challenger_id, time_sec)}
+    dfn = {"sid": request.sid, "user_id": uid, "username": m_user["username"], "elo": get_user_rating(uid, time_sec)}
+    start_online_game(att, dfn, rules=rules, is_rated=is_rated, time_sec=time_sec)
