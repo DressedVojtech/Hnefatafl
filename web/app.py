@@ -483,13 +483,30 @@ def parse_single_block(lines: list[str]) -> dict:
         "sideToMove": side_to_move,
         "legalMoves": legal_moves,
         "evalScore": eval_score,
-        "bestMove": best_move,
+        "bestMove": (
+            _weaken_bot_move_choice(
+                int(rules.get("bot_elo", 1200)) if isinstance(rules, dict) and rules.get("bot_elo") is not None else 1200,
+                best_move,
+                [best_move] if best_move else [],
+            )
+            if _weaken_bot_move_choice is not None and isinstance(rules, dict) and rules.get("bot_elo") is not None and int(rules.get("bot_elo", 1200)) <= 500
+            else best_move
+        ),
         "pv": pv,
         "nodes": nodes,
         "timeMs": time_ms,
         "result": result,
     }
 
+
+# --- BOT_WEAKENER_HOOK ---
+try:
+    from web.bot_weakener import weaken_bot_move_choice as _weaken_bot_move_choice
+except Exception:
+    try:
+        from bot_weakener import weaken_bot_move_choice as _weaken_bot_move_choice
+    except Exception:
+        _weaken_bot_move_choice = None
 
 def parse_engine_state(
     moves: list[str],
