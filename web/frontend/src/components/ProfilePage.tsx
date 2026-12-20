@@ -127,7 +127,19 @@ export function ProfilePage({ user, onBack }: Props) {
         </div>
 
         {/* Karty ELO podle time control */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginBottom: 18 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 14 }}>
+        {MODE_LABELS.map((m) => (
+          <button
+            key={m.key}
+            className={`btn btn-small ${selectedRules === m.key ? "btn-primary" : ""}`}
+            onClick={() => setSelectedRules(m.key)}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+
+<div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginBottom: 18 }}>
           {TC_LABELS.map(({ key, label }) => {
             const r = user.ratings?.[key];
             const active = selectedTc === key;
@@ -158,18 +170,7 @@ export function ProfilePage({ user, onBack }: Props) {
           <h3 style={{ margin: "0 0 8px", fontSize: 14, color: "#d6d3d1" }}>
             ELO History — {TC_LABELS.find((t) => t.key === selectedTc)?.label}
           </h3>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
-        {MODE_LABELS.map((m) => (
-          <button
-            key={m.key}
-            className={`btn btn-small ${selectedRules === m.key ? "btn-primary" : ""}`}
-            onClick={() => setSelectedRules(m.key)}
-          >
-            {m.label}
-          </button>
-        ))}
-      </div>
-      <EloChart points={history[selectedTc] ?? []} />
+          <EloChart points={history[selectedTc] ?? []} />
         </div>
 
         <div className="setup-grid">
