@@ -22,13 +22,25 @@ const DEFAULT_CUSTOM: CustomRules = {
 type Category = "home" | "online" | "bot" | "local" | "bvb";
 type SideChoice = "attackers" | "defenders" | "random";
 
+function eloToBotParams(elo: number): { depth: number; noise: number; label: string } {
+  if (elo <= 600) return { depth: 2, noise: 350, label: "Beginner" };
+  if (elo <= 800) return { depth: 2, noise: 240, label: "Novice" };
+  if (elo <= 1000) return { depth: 2, noise: 160, label: "Casual" };
+  if (elo <= 1200) return { depth: 3, noise: 110, label: "Intermediate" };
+  if (elo <= 1400) return { depth: 3, noise: 60, label: "Club Player" };
+  if (elo <= 1600) return { depth: 4, noise: 35, label: "Strong Club" };
+  if (elo <= 1800) return { depth: 4, noise: 15, label: "Expert" };
+  if (elo <= 2000) return { depth: 4, noise: 5, label: "Master" };
+  return { depth: 5, noise: 0, label: "Max Engine" };
+}
+
 export function SetupScreen({ isLoggedIn, onStart }: Props) {
   const [category, setCategory] = useState<Category>("home");
   const [botSide, setBotSide] = useState<SideChoice>("random");
   const [rules, setRules] = useState<RuleVariant>("copenhagen");
   const [timeSec, setTimeSec] = useState(300);
-  const [depth, setDepth] = useState(4);
-  const [noise, setNoise] = useState(15);
+  const [botElo, setBotElo] = useState(1400);
+  const { depth, noise, label: botLabel } = eloToBotParams(botElo);
   const [rated, setRated] = useState(false);
   const [customRules, setCustomRules] = useState<CustomRules>(DEFAULT_CUSTOM);
 
@@ -230,28 +242,26 @@ export function SetupScreen({ isLoggedIn, onStart }: Props) {
             </label>
 
             {(category === "bot" || category === "bvb") && (
-              <>
-                <label className="field">
-                  <span>Bot Depth</span>
-                  <select value={depth} onChange={(e) => setDepth(Number(e.target.value))}>
-                    <option value={2}>Depth 2 (Fast)</option>
-                    <option value={3}>Depth 3 (Balanced)</option>
-                    <option value={4}>Depth 4 (Strong)</option>
-                    <option value={5}>Depth 5 (Very Deep)</option>
-                  </select>
-                </label>
-
-                <label className="field">
-                  <span>Bot Style / ELO (Randomness)</span>
-                  <select value={noise} onChange={(e) => setNoise(Number(e.target.value))}>
-                    <option value={0}>Pure Best (No Noise)</option>
-                    <option value={15}>Slight Variety (~1800)</option>
-                    <option value={60}>Club Player (~1400)</option>
-                    <option value={140}>Casual (~1100)</option>
-                    <option value={280}>Chaotic (~800)</option>
-                  </select>
-                </label>
-              </>
+              <label className="field">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span>Opponent Strength (ELO)</span>
+                  <strong style={{ color: "#a3e635" }}>
+                    ~{botElo} ({botLabel})
+                  </strong>
+                </div>
+                <input
+                  type="range"
+                  min={400}
+                  max={2200}
+                  step={100}
+                  value={botElo}
+                  onChange={(e) => setBotElo(Number(e.target.value))}
+                  style={{ width: "100%", accentColor: "#a3e635", cursor: "pointer" }}
+                />
+                <small style={{ color: "#9ca3af", fontSize: 12 }}>
+                  Depth {depth} · Noise {noise}
+                </small>
+              </label>
             )}
 
             <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 8 }}>
