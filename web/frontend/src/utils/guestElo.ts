@@ -1,5 +1,5 @@
 import type { AuthUser, EloHistoryPoint, GameDetail, RatingEntry } from "../api/authApi";
-import type { GameMode } from "../types/game";
+import type { CustomRules, GameMode } from "../types/game";
 
 export interface GuestEloState {
   rating: number;
@@ -15,11 +15,15 @@ export interface GuestModeRating {
   draws: number;
 }
 
+export interface GuestStoredGame extends GameDetail {
+  custom_rules?: CustomRules | null;
+}
+
 interface GuestStoredData {
   overall: GuestEloState;
   ratings: Record<string, GuestModeRating>;
   history: Record<string, EloHistoryPoint[]>;
-  games: GameDetail[];
+  games: GuestStoredGame[];
 }
 
 export const GUEST_STORAGE_EVENT = "hnefatafl-guest-updated";
@@ -41,8 +45,7 @@ function notifyGuestStorage(): void {
 function getCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
   const prefix = `${encodeURIComponent(name)}=`;
-  const parts = document.cookie.split(";");
-  for (const part of parts) {
+  for (const part of document.cookie.split(";")) {
     const trimmed = part.trim();
     if (trimmed.startsWith(prefix)) {
       return decodeURIComponent(trimmed.slice(prefix.length));
@@ -191,11 +194,11 @@ export function getGuestEloHistory(rules: string): Record<string, EloHistoryPoin
   return out;
 }
 
-export function getGuestGames(): GameDetail[] {
+export function getGuestGames(): GuestStoredGame[] {
   return readGuestData().games;
 }
 
-export function getGuestGameById(gameId: string): GameDetail | null {
+export function getGuestGameById(gameId: string): GuestStoredGame | null {
   return readGuestData().games.find((g) => g.id === gameId) ?? null;
 }
 
@@ -249,64 +252,84 @@ export interface RecordGuestGameInput {
   opponentName: string;
   opponentElo: number;
   guestSide: "attackers" | "defenders";
+  affectsElo?: boolean;
+  attackersName?: string;
+  defendersName?: string;
+  attackersElo?: number | null;
+  defendersElo?: number | null;
+  customRules?: CustomRules | null;
 }
 
-export function recordGuestGame(input: RecordGuestGameInput): GameDetail | null {
+export function recordGuestGame(input: RecordGuestGameInput): GuestStoredGame | null {
   if (getGuestConsent() !== "accepted") return null;
 
   const data = readGuestData();
-  const score: 1 | 0.5 | 0 =
-    input.result === "draw"
-      ? 0.5
-      : (input.result === "attackers_win" && input.guestSide === "attackers") ||
-          (input.result === "defenders_win" && input.guestSide === "defenders")
-        ? 1
-        : 0;
+  const affectsElo = input.affectsElo !== false;
+  const guestBeforeElo = data.overall.rating;
 
-  const key = `${input.rules}:${input.timeSec}`;
-  const prevMode = data.ratings[key] ?? { elo: 1200, wins: 0, losses: 0, draws: 0 };
-  const modeGames = prevMode.wins + prevMode.losses + prevMode.draws;
-  const nextModeElo = computeNextElo(prevMode.elo, modeGames, input.opponentElo, score);
-  const nextMode: GuestModeRating = {
-    elo: nextModeElo,
-    wins: prevMode.wins + (score === 1 ? 1 : 0),
-    losses: prevMode.losses + (score === 0 ? 1 : 0),
-    draws: prevMode.draws + (score === 0.5 ? 1 : 0),
-  };
+  if (affectsElo) {
+    const score: 1 | 0.5 | 0 =
+      input.result === "draw"
+        ? 0.5
+        : (input.result === "attackers_win" && input.guestSide === "attackers") ||
+            (input.result === "defenders_win" && input.guestSide === "defenders")
+          ? 1
+          : 0;
 
-  data.ratings[key] = nextMode;
+    const key = `${input.rules}:${input.timeSec}`;
+    const prevMode = data.ratings[key] ?? { elo: 1200, wins: 0, losses: 0, draws: 0 };
+    const modeGames = prevMode.wins + prevMode.losses + prevMode.draws;
+    const nextModeElo = computeNextElo(prevMode.elo, modeGames, input.opponentElo, score);
+    data.ratings[key] = {
+      elo: nextModeElo,
+      wins: prevMode.wins + (score === 1 ? 1 : 0),
+      losses: prevMode.losses + (score === 0 ? 1 : 0),
+      draws: prevMode.draws + (score === 0.5 ? 1 : 0),
+    };
+
+    const nowIso = new Date().toISOString();
+    const existingHist = data.history[key] ? [...data.history[key]] : [];
+    if (existingHist.length === 0) {
+      existingHist.push({ elo: prevMode.elo, createdAt: nowIso });
+    }
+    existingHist.push({ elo: nextModeElo, createdAt: nowIso });
+    data.history[key] = existingHist;
+
+    data.overall = {
+      rating: computeNextElo(data.overall.rating, data.overall.gamesPlayed, input.opponentElo, score),
+      gamesPlayed: data.overall.gamesPlayed + 1,
+    };
+  }
 
   const nowIso = new Date().toISOString();
-  const existingHist = data.history[key] ? [...data.history[key]] : [];
-  if (existingHist.length === 0) {
-    existingHist.push({ elo: prevMode.elo, createdAt: nowIso });
-  }
-  existingHist.push({ elo: nextModeElo, createdAt: nowIso });
-  data.history[key] = existingHist;
-
-  const guestBeforeElo = data.overall.rating;
-  data.overall = {
-    rating: computeNextElo(data.overall.rating, data.overall.gamesPlayed, input.opponentElo, score),
-    gamesPlayed: data.overall.gamesPlayed + 1,
-  };
-
-  const game: GameDetail = {
+  const game: GuestStoredGame = {
     id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     rules: input.rules,
     time_sec: input.timeSec,
     is_rated: 0,
     attackers_id: null,
     defenders_id: null,
-    attackers_name: input.guestSide === "attackers" ? "Guest" : input.opponentName,
-    defenders_name: input.guestSide === "defenders" ? "Guest" : input.opponentName,
-    attackers_elo: input.guestSide === "attackers" ? guestBeforeElo : input.opponentElo,
-    defenders_elo: input.guestSide === "defenders" ? guestBeforeElo : input.opponentElo,
+    attackers_name: input.attackersName ?? (input.guestSide === "attackers" ? "Guest" : input.opponentName),
+    defenders_name: input.defendersName ?? (input.guestSide === "defenders" ? "Guest" : input.opponentName),
+    attackers_elo:
+      input.attackersElo !== undefined
+        ? input.attackersElo
+        : input.guestSide === "attackers"
+          ? guestBeforeElo
+          : input.opponentElo,
+    defenders_elo:
+      input.defendersElo !== undefined
+        ? input.defendersElo
+        : input.guestSide === "defenders"
+          ? guestBeforeElo
+          : input.opponentElo,
     result: input.result,
     reason: input.reason,
     created_at: nowIso,
     moves: input.moves.join(" "),
     moves_list: [...input.moves],
     pgn: input.pgn ?? input.moves.join(" "),
+    custom_rules: input.customRules ?? null,
   };
 
   data.games = [game, ...data.games].slice(0, MAX_STORED_GAMES);

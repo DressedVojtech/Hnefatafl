@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getCurrentUser, logoutUser, type AuthUser } from "./api/authApi";
+import { getCurrentUser, getGameDetail, logoutUser, type AuthUser } from "./api/authApi";
 import { analyzePosition, fetchGameReview, fetchState } from "./api/engineApi";
 import { AccountBar } from "./components/AccountBar";
 import { GuestConsentBanner } from "./components/GuestConsentBanner";
@@ -18,7 +18,8 @@ import { useBoardArrows } from "./hooks/useBoardArrows";
 import { useGameClock } from "./hooks/useGameClock";
 import { useRouter } from "./hooks/useRouter";
 import { useSocket } from "./hooks/useSocket";
-import type { GameConfig, GameState, PlayerInfo, Side } from "./types/game";
+import type { GameConfig, GameState, PlayerInfo, RuleVariant, Side } from "./types/game";
+import { estimateBotElo, getGuestGameById, recordGuestGame } from "./utils/guestElo";
 
 function sampleBotThinkMs(remainingSec: number, unlimited: boolean): number {
   const u1 = Math.max(1e-6, Math.random());
@@ -165,6 +166,24 @@ export function App() {
   const [myOnlineSide, setMyOnlineSide] = useState<Side | null>(null);
   const [onlinePlayers, setOnlinePlayers] = useState<{ attackers: PlayerInfo; defenders: PlayerInfo } | null>(null);
 
+  const configRef = useRef<GameConfig | null>(config);
+  const movesRef = useRef<string[]>(moves);
+  const moveNotationsRef = useRef<string[]>(moveNotations);
+  const userRef = useRef<AuthUser | null>(user);
+  const myOnlineSideRef = useRef<Side | null>(myOnlineSide);
+  const onlinePlayersRef = useRef<{ attackers: PlayerInfo; defenders: PlayerInfo } | null>(onlinePlayers);
+  const gameSavedRef = useRef(false);
+
+  useEffect(() => { configRef.current = config; }, [config]);
+  useEffect(() => { movesRef.current = moves; }, [moves]);
+  useEffect(() => { moveNotationsRef.current = moveNotations; }, [moveNotations]);
+  useEffect(() => { userRef.current = user; }, [user]);
+  useEffect(() => { myOnlineSideRef.current = myOnlineSide; }, [myOnlineSide]);
+  useEffect(() => { onlinePlayersRef.current = onlinePlayers; }, [onlinePlayers]);
+  useEffect(() => {
+    if (moves.length === 0) gameSavedRef.current = false;
+  }, [moves.length]);
+
   const { arrows, onSquareMouseDown, onSquareMouseUp, clearArrows } = useBoardArrows();
 
   // Sync screen/review -> URL
@@ -229,11 +248,87 @@ export function App() {
     refreshUser();
   }, [refreshUser]);
 
-  const finishGame = useCallback((title: string, subtitle: string) => {
+  const finishGame = useCallback((title: string, subtitle: string, finalMovesOverride?: string[]) => {
     setBotPaused(true);
     setPremove(null);
     setStatusText(`${title} — ${subtitle}`);
     setGameOver((prev) => prev ?? { title, subtitle, showModal: true });
+
+    if (!gameSavedRef.current) {
+      const cfg = configRef.current;
+      const finalMoves = finalMovesOverride ?? movesRef.current;
+      if (cfg && finalMoves.length > 0 && !userRef.current) {
+        gameSavedRef.current = true;
+        const result: "attackers_win" | "defenders_win" | "draw" =
+          title.includes("Attackers")
+            ? "attackers_win"
+            : title.includes("Defenders")
+              ? "defenders_win"
+              : "draw";
+        const botElo = estimateBotElo(cfg.depth, cfg.noise);
+        const op = onlinePlayersRef.current;
+        const mySide = myOnlineSideRef.current;
+
+        let guestSide: "attackers" | "defenders" = "attackers";
+        let opponentName = "Player 2";
+        let opponentElo = 1200;
+        let affectsElo = false;
+        let attackersName: string | undefined;
+        let defendersName: string | undefined;
+        let attackersElo: number | null | undefined;
+        let defendersElo: number | null | undefined;
+
+        if (cfg.mode === "human-vs-bot-def") {
+          guestSide = "attackers";
+          opponentName = `Bot (${botElo})`;
+          opponentElo = botElo;
+          affectsElo = true;
+        } else if (cfg.mode === "human-vs-bot-att") {
+          guestSide = "defenders";
+          opponentName = `Bot (${botElo})`;
+          opponentElo = botElo;
+          affectsElo = true;
+        } else if (cfg.mode === "online-random" && op && mySide) {
+          guestSide = mySide;
+          const opp = mySide === "attackers" ? op.defenders : op.attackers;
+          opponentName = opp.username;
+          opponentElo = opp.elo;
+          affectsElo = true;
+        } else if (cfg.mode === "bot-vs-bot") {
+          attackersName = `Bot (${botElo})`;
+          defendersName = `Bot (${botElo})`;
+          attackersElo = botElo;
+          defendersElo = botElo;
+          affectsElo = false;
+        } else if (cfg.mode === "human-vs-human") {
+          attackersName = "Player 1";
+          defendersName = "Player 2";
+          attackersElo = null;
+          defendersElo = null;
+          affectsElo = false;
+        }
+
+        recordGuestGame({
+          rules: cfg.rules,
+          timeSec: cfg.timeSec,
+          mode: cfg.mode,
+          result,
+          reason: subtitle,
+          moves: finalMoves,
+          pgn: moveNotationsRef.current.length ? moveNotationsRef.current.join(" ") : finalMoves.join(" "),
+          opponentName,
+          opponentElo,
+          guestSide,
+          affectsElo,
+          attackersName,
+          defendersName,
+          attackersElo,
+          defendersElo,
+          customRules: cfg.customRules,
+        });
+      }
+    }
+
     refreshUser();
   }, [refreshUser]);
 
@@ -289,6 +384,7 @@ export function App() {
   );
 
   const loadState = useCallback(async (nextMoves: string[], cfg: GameConfig) => {
+    movesRef.current = nextMoves;
     const s = await fetchState(nextMoves, cfg.rules, cfg.customRules);
     if (nextMoves.length > 0 && prevBoardRef.current) {
       const last = nextMoves[nextMoves.length - 1];
@@ -297,14 +393,16 @@ export function App() {
         prev.length === nextMoves.length - 1 ? [...prev, notation] : prev.slice(0, nextMoves.length)
       );
     } else if (nextMoves.length === 0) {
+      moveNotationsRef.current = [];
+      gameSavedRef.current = false;
       setMoveNotations([]);
     }
     prevBoardRef.current = s.board;
     setState(s);
-    if (s.result === "attackers_win") finishGame("Attackers Win!", "The King has been captured.");
-    else if (s.result === "defenders_win") finishGame("Defenders Win!", "The King has escaped.");
-    else if (s.result === "draw") finishGame("Draw!", "Draw by repetition.");
-    else if (s.result === "gameover") finishGame("Game Over", "The match has ended.");
+    if (s.result === "attackers_win") finishGame("Attackers Win!", "The King has been captured.", nextMoves);
+    else if (s.result === "defenders_win") finishGame("Defenders Win!", "The King has escaped.", nextMoves);
+    else if (s.result === "draw") finishGame("Draw!", "Draw by repetition.", nextMoves);
+    else if (s.result === "gameover") finishGame("Game Over", "The match has ended.", nextMoves);
   }, [finishGame]);
 
   const isBotTurn =
@@ -417,6 +515,57 @@ export function App() {
     }
   };
 
+  const handleOpenSavedReview = async (gameId: string) => {
+    const saved = gameId.startsWith("local-")
+      ? getGuestGameById(gameId)
+      : await getGameDetail(gameId).catch(() => null);
+    if (!saved) {
+      alert("Could not load saved game.");
+      return;
+    }
+    const movesList = saved.moves_list?.length
+      ? saved.moves_list
+      : saved.moves.split(/\s+/).filter(Boolean);
+    if (!movesList.length) {
+      alert("This game has no moves to review.");
+      return;
+    }
+    const customRules = "custom_rules" in saved ? (saved.custom_rules ?? null) : null;
+    const reviewCfg: GameConfig = {
+      mode: "human-vs-human",
+      rules: saved.rules as RuleVariant,
+      timeSec: saved.time_sec,
+      depth: 3,
+      noise: 0,
+      rated: Boolean(saved.is_rated),
+      customRules,
+    };
+    setLoadingText("Pre-computing Game Review (depth 3)...");
+    try {
+      const data = await fetchGameReview(movesList, reviewCfg.rules, reviewCfg.customRules, reviewCfg.depth);
+      gameSavedRef.current = true;
+      setConfig(reviewCfg);
+      setIsOnline(false);
+      setMyOnlineSide(null);
+      setOnlinePlayers(null);
+      setMoves(movesList);
+      setMoveNotations(saved.pgn ? saved.pgn.split(/\s+/).filter(Boolean) : movesList);
+      prevBoardRef.current = undefined;
+      setState(data.positions[data.positions.length - 1] ?? null);
+      setReviewPositions(data.positions);
+      setIsReviewMode(true);
+      setReviewPly(0);
+      setBotPaused(true);
+      setGameOver(null);
+      setNavSection("play");
+      setScreen("game");
+    } catch {
+      alert("Failed to build game review.");
+    } finally {
+      setLoadingText(null);
+    }
+  };
+
   const handleLogout = async () => {
     await logoutUser();
     setUser(null);
@@ -483,6 +632,7 @@ export function App() {
             setScreen("profile");
             navigate("/game-history");
           }}
+          onOpenReview={handleOpenSavedReview}
           onOpenPlayerProfile={openPlayerProfile}
         />
 
@@ -686,6 +836,7 @@ export function App() {
               const next = moves.slice(0, -1);
               setMoves(next);
               setMoveNotations((prev) => prev.slice(0, next.length));
+              gameSavedRef.current = false;
               setGameOver(null);
               loadState(next, config);
             }}
