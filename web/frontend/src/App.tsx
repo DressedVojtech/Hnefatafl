@@ -14,6 +14,7 @@ import { SetupScreen } from "./components/SetupScreen";
 import { Sidebar } from "./components/Sidebar/Sidebar";
 import { useBoardArrows } from "./hooks/useBoardArrows";
 import { useGameClock } from "./hooks/useGameClock";
+import { useRouter } from "./hooks/useRouter";
 import { useSocket } from "./hooks/useSocket";
 import type { GameConfig, GameState, PlayerInfo, Side } from "./types/game";
 
@@ -91,7 +92,12 @@ export function App() {
   const [confirmAction, setConfirmAction] = useState<"resign" | "draw" | null>(null);
   const [verifyToken, setVerifyToken] = useState<string | null>(() => new URLSearchParams(window.location.search).get("verify"));
 
-  const [screen, setScreen] = useState<"setup" | "game" | "profile">("setup");
+  const { pathname, navigate } = useRouter();
+  const [screen, setScreen] = useState<"setup" | "game" | "profile">(() => {
+    if (window.location.pathname === "/player" || window.location.pathname === "/profile") return "profile";
+    if (window.location.pathname.startsWith("/game")) return "game";
+    return "setup";
+  });
   const [config, setConfig] = useState<GameConfig | null>(null);
   const [moves, setMoves] = useState<string[]>([]);
   const [moveNotations, setMoveNotations] = useState<string[]>([]);
@@ -115,6 +121,30 @@ export function App() {
   const [onlinePlayers, setOnlinePlayers] = useState<{ attackers: PlayerInfo; defenders: PlayerInfo } | null>(null);
 
   const { arrows, onSquareMouseDown, onSquareMouseUp, clearArrows } = useBoardArrows();
+
+  // Sync screen/review -> URL
+  useEffect(() => {
+    const target = isReviewMode
+      ? "/game-review"
+      : screen === "profile"
+        ? "/player"
+        : screen === "game"
+          ? "/game"
+          : "/";
+    if (window.location.pathname !== target && !window.location.pathname.startsWith(target + "/")) {
+      navigate(target);
+    }
+  }, [screen, isReviewMode, navigate]);
+
+  // Sync browser Back/Forward (popstate) -> screen
+  useEffect(() => {
+    if (pathname === "/player" || pathname === "/profile") {
+      setScreen("profile");
+    } else if (pathname === "/") {
+      setScreen("setup");
+    }
+  }, [pathname]);
+
   const movesBarRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {

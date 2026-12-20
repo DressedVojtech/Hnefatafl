@@ -1176,6 +1176,18 @@ def on_disconnect():
         leave_room(room_id, sid=sid)
 
 
+
+@app.route("/", defaults={"path": ""})
+@app.route("/<path:path>")
+def serve_spa(path):
+    if path.startswith("api/") or path.startswith("socket.io/"):
+        return jsonify({"error": "Not found"}), 404
+    full_path = os.path.join(app.static_folder or "static", path)
+    if path and os.path.isfile(full_path):
+        return send_from_directory(app.static_folder or "static", path)
+    return send_from_directory(app.static_folder or "static", "index.html")
+
+
 if __name__ == "__main__":
     socketio.run(app, host="0.0.0.0", port=5000, debug=True, allow_unsafe_werkzeug=True)
 
