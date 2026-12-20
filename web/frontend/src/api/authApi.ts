@@ -247,3 +247,29 @@ export async function getPublicUserProfile(username: string): Promise<PublicUser
   if (!res.ok) return null;
   return res.json();
 }
+
+
+export interface SaveGamePayload {
+  rules: string;
+  time_sec: number;
+  is_rated: boolean;
+  mode: "vs_bot" | "local" | "bot_vs_bot";
+  side?: "attackers" | "defenders";
+  opponent_name?: string;
+  opponent_elo?: number | null;
+  result: string;
+  reason?: string;
+  moves: string[];
+}
+
+export async function saveGameRecord(payload: SaveGamePayload): Promise<string | null> {
+  const res = await fetch("/api/games", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload)
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  return data.id ?? null;
+}

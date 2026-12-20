@@ -1072,6 +1072,8 @@ def on_online_move(data):
     if new_state["result"] != "ongoing":
         game["finished"] = True
         saved_id = save_game_record(
+            owner_id=game["attackers"].get("user_id") or game["defenders"].get("user_id"),
+            mode="online",
             rules=game.get("rules", "copenhagen"),
             time_sec=game.get("time_sec", 0),
             is_rated=bool(game.get("rated")),
@@ -1201,6 +1203,8 @@ def _ensure_games_table():
                 rules TEXT NOT NULL,
                 time_sec INTEGER NOT NULL,
                 is_rated INTEGER NOT NULL DEFAULT 0,
+                owner_id INTEGER,
+                mode TEXT NOT NULL DEFAULT 'online',
                 attackers_id INTEGER,
                 defenders_id INTEGER,
                 attackers_name TEXT NOT NULL,
@@ -1250,6 +1254,8 @@ def save_game_record(
     result: str,
     moves_list: list[str],
     reason: str = "",
+    owner_id: int | None = None,
+    mode: str = "online",
 ) -> str:
     game_id = str(uuid.uuid4())[:10]
     pgn = format_moves_pgn(moves_list, rules, att_name, def_name, result)
@@ -1259,11 +1265,12 @@ def save_game_record(
             """
             INSERT INTO games (
                 id, rules, time_sec, is_rated,
+                owner_id, mode,
                 attackers_id, defenders_id,
                 attackers_name, defenders_name,
                 attackers_elo, defenders_elo,
                 result, reason, moves, pgn
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 game_id, rules, time_sec, 1 if is_rated else 0,
@@ -1279,6 +1286,67 @@ def save_game_record(
 
 _ensure_games_table()
 
+def _ensure_games_columns():
+    with get_db() as conn:
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(games)").fetchall()}
+        if "owner_id" not in cols:
+            conn.execute("ALTER TABLE games ADD COLUMN owner_id INTEGER")
+        if "mode" not in cols:
+            conn.execute("ALTER TABLE games ADD COLUMN mode TEXT NOT NULL DEFAULT 'online'")
+        conn.commit()
+_ensure_games_columns()
+
+
+
+
+@app.route("/api/games", methods=["POST"])
+def api_save_game():
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify({"error": "Not authenticated."}), 401
+    data = request.get_json(silent=True) or {}
+    rules = str(data.get("rules") or "copenhagen")
+    time_sec = int(data.get("time_sec") or 0)
+    is_rated = bool(data.get("is_rated", False))
+    mode = str(data.get("mode") or "vs_bot")
+    result = str(data.get("result") or "")
+    reason = str(data.get("reason") or "")
+    moves_list = [str(m).strip() for m in (data.get("moves") or []) if str(m).strip()]
+    if result not in ("attackers_win", "defenders_win", "draw", "gameover"):
+        return jsonify({"error": "Invalid result."}), 400
+    if not moves_list:
+        return jsonify({"error": "Empty moves list."}), 400
+
+    user_dict = get_user_dict(uid) or {}
+    uname = user_dict.get("username", "Player")
+    uelo = user_dict.get("elo")
+    side = data.get("side")
+    if side == "defenders":
+        att_id, def_id = None, uid
+        att_name, def_name = str(data.get("opponent_name") or "Bot"), uname
+        att_elo, def_elo = data.get("opponent_elo"), uelo
+    else:
+        att_id, def_id = uid, None
+        att_name, def_name = uname, str(data.get("opponent_name") or "Bot")
+        att_elo, def_elo = uelo, data.get("opponent_elo")
+
+    game_id = save_game_record(
+        rules=rules,
+        time_sec=time_sec,
+        is_rated=is_rated,
+        att_id=att_id,
+        def_id=def_id,
+        att_name=att_name,
+        def_name=def_name,
+        att_elo=att_elo,
+        def_elo=def_elo,
+        result=result,
+        moves_list=moves_list,
+        reason=reason,
+        owner_id=uid,
+        mode=mode,
+    )
+    return jsonify({"id": game_id}), 201
 
 @app.route("/api/games/history", methods=["GET"])
 def api_games_history():
@@ -1294,11 +1362,11 @@ def api_games_history():
                    attackers_elo, defenders_elo,
                    result, reason, created_at
             FROM games
-            WHERE attackers_id = ? OR defenders_id = ?
+            WHERE owner_id = ? OR attackers_id = ? OR defenders_id = ?
             ORDER BY created_at DESC
-            LIMIT 100
+            LIMIT 200
             """,
-            (uid, uid),
+            (uid, uid, uid),
         ).fetchall()
     return jsonify({"games": [dict(r) for r in rows]})
 
