@@ -90,7 +90,8 @@ def init_db():
         )
         cols = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
         if "email" not in cols:
-            conn.execute("ALTER TABLE users ADD COLUMN email TEXT UNIQUE")
+            conn.execute("ALTER TABLE users ADD COLUMN email TEXT")
+            conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email)")
         if "email_verified" not in cols:
             conn.execute("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0")
 
