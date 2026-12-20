@@ -5,6 +5,8 @@ import {
   getEloHistory,
   getFriendsOverview,
   getGameHistory,
+  getPublicUserProfile,
+  type FriendRelation,
   removeFriend,
   respondFriendRequest,
   type AuthUser,
@@ -16,10 +18,12 @@ import {
 export type ProfileTab = "elo" | "history" | "friends" | "password";
 
 interface Props {
-  user: AuthUser;
+  user: AuthUser | null;
+  targetUsername?: string | null;
   activeTab: ProfileTab;
   onBack: () => void;
   onOpenReview?: (gameId: string) => void;
+  onOpenPlayerProfile?: (username: string) => void;
   onFriendsCountChange?: (incomingCount: number) => void;
 }
 
@@ -79,7 +83,11 @@ function EloChart({ points }: { points: EloHistoryPoint[] }) {
   );
 }
 
-export function ProfilePage({ user, activeTab, onBack, onOpenReview, onFriendsCountChange }: Props) {
+export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenReview, onOpenPlayerProfile, onFriendsCountChange }: Props) {
+  const isViewingOther = Boolean(targetUsername && (!user || targetUsername.toLowerCase() !== user.username.toLowerCase()));
+  const [publicUser, setPublicUser] = useState<AuthUser | null>(null);
+  const [relation, setRelation] = useState<FriendRelation>("self");
+  const [notFound, setNotFound] = useState(false);
   const [selectedRules, setSelectedRules] = useState("copenhagen");
   const [selectedTc, setSelectedTc] = useState("300");
   const [history, setHistory] = useState<Record<string, EloHistoryPoint[]>>({});
@@ -103,10 +111,35 @@ export function ProfilePage({ user, activeTab, onBack, onOpenReview, onFriendsCo
       .catch(() => {});
   };
 
+  const reloadPublicProfile = () => {
+    if (!targetUsername) return;
+    setNotFound(false);
+    getPublicUserProfile(targetUsername)
+      .then((res) => {
+        if (!res) {
+          setNotFound(true);
+          setPublicUser(null);
+          return;
+        }
+        setPublicUser(res.user);
+        setRelation(res.relation);
+        setGames(res.games ?? []);
+      })
+      .catch(() => setNotFound(true));
+  };
+
   useEffect(() => {
-    loadFriends();
-    getGameHistory().then(setGames).catch(() => {});
-  }, []);
+    if (isViewingOther && targetUsername) {
+      reloadPublicProfile();
+    } else {
+      setNotFound(false);
+      setPublicUser(null);
+      if (user) {
+        loadFriends();
+        getGameHistory().then(setGames).catch(() => {});
+      }
+    }
+  }, [isViewingOther, targetUsername, user?.id]);
 
   useEffect(() => {
     setMsg(null);
@@ -159,12 +192,34 @@ export function ProfilePage({ user, activeTab, onBack, onOpenReview, onFriendsCo
     }
   };
 
+  const displayedUser = isViewingOther ? publicUser : user;
+  const handleRelationAdd = async () => {
+    if (!displayedUser) return;
+    setMsg(null);
+    try {
+      await addFriend(displayedUser.username);
+      setMsg({ text: "Friend request sent!", err: false });
+      reloadPublicProfile();
+    } catch (err) {
+      setMsg({ text: err instanceof Error ? err.message : "Could not send request.", err: true });
+    }
+  };
+
   const copyShareLink = (gameId: string) => {
     const url = `${window.location.origin}/game-review/${gameId}`;
     navigator.clipboard?.writeText(url).then(() => {
       setMsg({ text: "Review link copied to clipboard!", err: false });
     });
   };
+
+  if (notFound) {
+    return (
+      <div style={{ maxWidth: 1040, width: "100%", margin: "0 auto", padding: "24px 28px" }}>
+        <h1>Player not found</h1>
+        <button className="btn btn-small" onClick={onBack}>Back</button>
+      </div>
+    );
+  }
 
   return (
     <div style={{ maxWidth: 1040, width: "100%", margin: "0 auto", padding: "24px 28px", boxSizing: "border-box" }}>
@@ -212,7 +267,7 @@ export function ProfilePage({ user, activeTab, onBack, onOpenReview, onFriendsCo
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 12, marginBottom: 20 }}>
             {TC_LABELS.map((tc) => {
-              const r = user.ratings?.[tc.key] ?? { elo: 1200, wins: 0, draws: 0, losses: 0 };
+              const r = displayedUser?.ratings?.[tc.key] ?? { elo: 1200, wins: 0, draws: 0, losses: 0 };
               const active = selectedTc === tc.key;
               return (
                 <button

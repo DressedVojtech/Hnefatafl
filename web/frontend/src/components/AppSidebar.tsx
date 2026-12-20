@@ -1,3 +1,6 @@
+import { useEffect, useState } from "react";
+import { searchUsers, type FriendUser } from "../api/authApi";
+
 export type NavSection = "play" | "profile" | "history";
 export type PlaySub = "online" | "bot" | "local" | "bvb";
 export type ProfileSub = "elo" | "friends" | "password";
@@ -11,6 +14,7 @@ interface Props {
   onSelectPlay: (sub?: PlaySub) => void;
   onSelectProfile: (sub?: ProfileSub) => void;
   onSelectHistory: () => void;
+  onOpenPlayerProfile: (username: string) => void;
 }
 
 export function AppSidebar({
@@ -21,8 +25,29 @@ export function AppSidebar({
   incomingFriendsCount,
   onSelectPlay,
   onSelectProfile,
-  onSelectHistory
+  onSelectHistory,
+  onOpenPlayerProfile
 }: Props) {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<FriendUser[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setResults([]);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setSearching(true);
+      searchUsers(trimmed)
+        .then(setResults)
+        .catch(() => setResults([]))
+        .finally(() => setSearching(false));
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
   const itemStyle = (active: boolean) => ({
     display: "flex",
     alignItems: "center",
@@ -70,6 +95,73 @@ export function AppSidebar({
         overflowY: "auto"
       }}
     >
+      {/* Vyhledávání hráčů */}
+      <div style={{ marginBottom: 6 }}>
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Find player..."
+          aria-label="Find player"
+          style={{
+            width: "100%",
+            boxSizing: "border-box",
+            padding: "8px 10px",
+            borderRadius: 7,
+            border: "1px solid #3c3934",
+            background: "#141312",
+            color: "#e7e5e4",
+            fontSize: 13
+          }}
+        />
+        {query.trim() !== "" && (
+          <div
+            style={{
+              marginTop: 4,
+              background: "#141312",
+              border: "1px solid #3c3934",
+              borderRadius: 7,
+              overflow: "hidden"
+            }}
+          >
+            {searching ? (
+              <div style={{ padding: "8px 10px", fontSize: 12, color: "#a8a29e" }}>Searching...</div>
+            ) : results.length === 0 ? (
+              <div style={{ padding: "8px 10px", fontSize: 12, color: "#78716c" }}>No players found</div>
+            ) : (
+              results.map((u) => (
+                <button
+                  key={u.id}
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    setResults([]);
+                    onOpenPlayerProfile(u.username);
+                  }}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    width: "100%",
+                    padding: "7px 10px",
+                    border: "none",
+                    borderBottom: "1px solid #262421",
+                    background: "transparent",
+                    color: "#e7e5e4",
+                    fontSize: 13,
+                    cursor: "pointer",
+                    textAlign: "left"
+                  }}
+                >
+                  <span>{u.username}</span>
+                  <span style={{ color: "#a3e635", fontSize: 12 }}>{u.elo}</span>
+                </button>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+
       <div
         style={{
           fontSize: 11,

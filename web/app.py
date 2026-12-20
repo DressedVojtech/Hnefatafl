@@ -1314,6 +1314,96 @@ def api_game_detail(game_id: str):
     return jsonify({"game": d})
 
 
+
+
+@app.route("/api/users/search", methods=["GET"])
+def api_users_search():
+    q = (request.args.get("q") or "").strip()
+    if len(q) < 1:
+        return jsonify({"users": []})
+    with get_db() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, username, elo, wins, losses, draws
+            FROM users
+            WHERE username LIKE ? ESCAPE '\'
+            ORDER BY username ASC
+            LIMIT 15
+            """,
+            (f"%{q.replace('%', '\\%').replace('_', '\\_')}%",),
+        ).fetchall()
+    return jsonify({"users": [dict(r) for r in rows]})
+
+
+@app.route("/api/users/<username>", methods=["GET"])
+def api_user_profile(username: str):
+    uname = (username or "").strip()
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id FROM users WHERE username = ?",
+            (uname,),
+        ).fetchone()
+        if not row:
+            return jsonify({"error": "User not found."}), 404
+        uid = row["id"]
+        profile = get_user_dict(uid)
+        if not profile:
+            return jsonify({"error": "User not found."}), 404
+
+        mode_rows = conn.execute(
+            """
+            SELECT rules, time_sec, elo, wins, losses, draws
+            FROM user_mode_ratings
+            WHERE user_id = ?
+            """,
+            (uid,),
+        ).fetchall()
+        mode_ratings: dict[str, dict[str, dict]] = {}
+        for r in mode_rows:
+            rd = dict(r)
+            rd["provisional"] = (rd["wins"] + rd["losses"] + rd["draws"]) < 10
+            mode_ratings.setdefault(r["rules"], {})[str(r["time_sec"])] = rd
+
+        recent_games = conn.execute(
+            """
+            SELECT id, rules, time_sec, is_rated,
+                   attackers_id, defenders_id,
+                   attackers_name, defenders_name,
+                   attackers_elo, defenders_elo,
+                   result, reason, created_at
+            FROM games
+            WHERE attackers_id = ? OR defenders_id = ?
+            ORDER BY created_at DESC
+            LIMIT 30
+            """,
+            (uid, uid),
+        ).fetchall()
+
+        viewer_id = session.get("user_id")
+        relation = "self" if viewer_id == uid else "none"
+        if viewer_id and viewer_id != uid:
+            f_row = conn.execute(
+                "SELECT user_id, status FROM friends WHERE user_id = ? AND friend_id = ?",
+                (viewer_id, uid),
+            ).fetchone()
+            r_row = conn.execute(
+                "SELECT user_id, status FROM friends WHERE user_id = ? AND friend_id = ?",
+                (uid, viewer_id),
+            ).fetchone()
+            if (f_row and f_row["status"] == "accepted") or (r_row and r_row["status"] == "accepted"):
+                relation = "friends"
+            elif f_row and f_row["status"] == "pending":
+                relation = "outgoing_pending"
+            elif r_row and r_row["status"] == "pending":
+                relation = "incoming_pending"
+
+    profile["mode_ratings"] = mode_ratings
+    return jsonify({
+        "user": profile,
+        "relation": relation,
+        "games": [dict(g) for g in recent_games],
+    })
+
 @app.route("/", defaults={"path": ""})
 @app.route("/<path:path>")
 def serve_spa(path):

@@ -223,3 +223,27 @@ export async function getGameDetail(gameId: string): Promise<GameDetail | null> 
   const data = await res.json();
   return data.game ?? null;
 }
+
+
+export type FriendRelation = "self" | "none" | "friends" | "outgoing_pending" | "incoming_pending";
+
+export interface PublicUserProfileResponse {
+  user: AuthUser & { mode_ratings?: Record<string, Record<string, { elo: number; wins: number; losses: number; draws: number; provisional?: boolean }>> };
+  relation: FriendRelation;
+  games: GameHistoryItem[];
+}
+
+export async function searchUsers(query: string): Promise<FriendUser[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const res = await fetch(`/api/users/search?q=${encodeURIComponent(q)}`, { credentials: "include" });
+  if (!res.ok) return [];
+  const data = await res.json();
+  return data.users ?? [];
+}
+
+export async function getPublicUserProfile(username: string): Promise<PublicUserProfileResponse | null> {
+  const res = await fetch(`/api/users/${encodeURIComponent(username)}`, { credentials: "include" });
+  if (!res.ok) return null;
+  return res.json();
+}
