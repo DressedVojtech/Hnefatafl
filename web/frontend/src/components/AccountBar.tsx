@@ -2,13 +2,15 @@ import type { AuthUser } from "../api/authApi";
 import { formatElo, getGuestElo } from "../utils/guestElo";
 
 interface Props {
+  onGoHome?: () => void;
   user: AuthUser | null;
   onOpenAuth: () => void;
   onOpenProfile: () => void;
   onLogout: () => void;
 }
 
-export function AccountBar({ user, onOpenAuth, onOpenProfile, onLogout }: Props) {
+export function AccountBar({
+  onGoHome, user, onOpenAuth, onOpenProfile, onLogout }: Props) {
   const guest = getGuestElo();
   const userGames = user ? (user.wins ?? 0) + (user.losses ?? 0) + (user.draws ?? 0) : 0;
   return (
@@ -24,7 +26,7 @@ export function AccountBar({ user, onOpenAuth, onOpenProfile, onLogout }: Props)
         fontSize: 14
       }}
     >
-      <div style={{ fontWeight: 700, letterSpacing: 0.4 }}>Hnefatafl</div>
+      <div style={{ fontWeight: 700, letterSpacing: 0.4 }} style={{ all: "unset", cursor: "pointer", fontWeight: 700, fontSize: 16, color: "#f5f5f4", letterSpacing: 0.3 }} onClick={() => onGoHome?.()}>Hnefatafl</button>/div>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         {user ? (
           <>

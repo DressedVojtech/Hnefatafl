@@ -208,6 +208,17 @@ export function App() {
     }
   }, [moves.length, reviewPly]);
 
+  const handleGoHome = useCallback(() => {
+    setNavSection("play");
+    setPlaySub("online");
+    setProfileTarget(null);
+    setReviewGameId(null);
+    if (window.location.pathname !== "/") {
+      window.history.pushState({}, "", "/");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }
+  }, []);
+
   const refreshUser = useCallback(() => {
     getCurrentUser().then(setUser).catch(() => {});
   }, []);
@@ -495,6 +506,7 @@ export function App() {
             )}
             <div style={{ flex: 1, minWidth: 0 }}>
           <AccountBar
+            onGoHome={handleGoHome}
             user={user}
             onOpenAuth={() => setAuthOpen(true)}
             onOpenProfile={() => {
