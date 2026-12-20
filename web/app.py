@@ -1713,6 +1713,41 @@ def serve_spa(path):
     return send_from_directory(app.static_folder or "static", "index.html")
 
 
+
+def _serve_spa_index():
+    static_dir = app.static_folder or os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+    return send_from_directory(static_dir, "index.html"), 200
+
+
+@app.route("/game-review")
+@app.route("/game-review/<path:sub>")
+def spa_game_review(sub=""):
+    return _serve_spa_index()
+
+
+@app.route("/game-history")
+@app.route("/game-history/<path:sub>")
+@app.route("/player")
+@app.route("/player/<path:sub>")
+@app.route("/profile")
+@app.route("/game")
+def spa_app_routes(sub=""):
+    return _serve_spa_index()
+
+
+@app.errorhandler(404)
+def spa_404_fallback(err):
+    req_path = request.path or ""
+    if (
+        request.method != "GET"
+        or req_path.startswith("/api/")
+        or req_path.startswith("/socket.io/")
+        or req_path.startswith("/assets/")
+    ):
+        return (jsonify({"error": "Not found"}), 404) if req_path.startswith("/api/") else err
+    return _serve_spa_index()
+
+
 if __name__ == "__main__":
     socketio.run(app, host="0.0.0.0", port=5000, debug=True, allow_unsafe_werkzeug=True)
 

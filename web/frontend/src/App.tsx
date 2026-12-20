@@ -186,8 +186,16 @@ export function App() {
 
   const { arrows, onSquareMouseDown, onSquareMouseUp, clearArrows } = useBoardArrows();
 
+  const pendingReviewRef = useRef<boolean>(
+    typeof window !== "undefined" && /^\/game-review\/[^/]+$/.test(window.location.pathname)
+  );
+  const autoLoadedReviewRef = useRef<string | null>(null);
+
   // Sync screen/review -> URL
   useEffect(() => {
+    if (window.location.pathname.startsWith("/game-review/") && pendingReviewRef.current) {
+      return;
+    }
     const target = isReviewMode
       ? "/game-review"
       : screen === "profile"
@@ -562,21 +570,40 @@ export function App() {
     }
   };
 
-  const handleOpenSavedReview = async (gameId: string) => {
+  const handleOpenSavedReview = useCallback(async (gameId: string, fromUrl = false) => {
+    pendingReviewRef.current = true;
+    autoLoadedReviewRef.current = gameId;
+
     const isLocal = gameId.startsWith("local-");
     const localGame = isLocal ? getGuestGameById(gameId) : null;
     const saved = isLocal ? localGame : await getGameDetail(gameId).catch(() => null);
     if (!saved) {
       alert("Could not load saved game.");
+      pendingReviewRef.current = false;
+      if (fromUrl) {
+        autoLoadedReviewRef.current = null;
+        setIsReviewMode(false);
+        setScreen("setup");
+        navigate("/");
+      }
       return;
     }
+
     const movesList = saved.moves_list?.length
       ? saved.moves_list
       : saved.moves.split(/\s+/).filter(Boolean);
     if (!movesList.length) {
       alert("This game has no moves to review.");
+      pendingReviewRef.current = false;
+      if (fromUrl) {
+        autoLoadedReviewRef.current = null;
+        setIsReviewMode(false);
+        setScreen("setup");
+        navigate("/");
+      }
       return;
     }
+
     const customRules: CustomRules | null = localGame?.custom_rules ?? null;
     const reviewCfg: GameConfig = {
       mode: "human-vs-human",
@@ -587,6 +614,7 @@ export function App() {
       rated: Boolean(saved.is_rated),
       customRules,
     };
+
     setLoadingText("Pre-computing Game Review (depth 3)...");
     try {
       const data = await fetchGameReview(movesList, reviewCfg.rules, reviewCfg.customRules, reviewCfg.depth);
@@ -596,7 +624,11 @@ export function App() {
       setMyOnlineSide(null);
       setOnlinePlayers(null);
       setMoves(movesList);
-      setMoveNotations(saved.pgn ? saved.pgn.split(/\s+/).filter(Boolean) : movesList);
+      setMoveNotations(
+        saved.pgn && !saved.pgn.trimStart().startsWith("[")
+          ? saved.pgn.split(/\s+/).filter(Boolean)
+          : movesList
+      );
       prevBoardRef.current = undefined;
       setState(data.positions[data.positions.length - 1] ?? null);
       setReviewPositions(data.positions);
@@ -606,12 +638,35 @@ export function App() {
       setGameOver(null);
       setNavSection("play");
       setScreen("game");
+      const reviewPath = `/game-review/${encodeURIComponent(gameId)}`;
+      if (window.location.pathname !== reviewPath) {
+        navigate(reviewPath);
+      }
     } catch {
       alert("Failed to build game review.");
+      if (fromUrl) {
+        autoLoadedReviewRef.current = null;
+        setIsReviewMode(false);
+        setScreen("setup");
+        navigate("/");
+      }
     } finally {
+      pendingReviewRef.current = false;
       setLoadingText(null);
     }
-  };
+  }, [navigate]);
+
+  useEffect(() => {
+    const m = pathname.match(/^\/game-review\/([^/]+)$/);
+    if (m) {
+      const rid = decodeURIComponent(m[1]);
+      if (autoLoadedReviewRef.current !== rid) {
+        void handleOpenSavedReview(rid, true);
+      }
+    } else {
+      autoLoadedReviewRef.current = null;
+    }
+  }, [pathname, handleOpenSavedReview]);
 
   const handleLogout = async () => {
     await logoutUser();
