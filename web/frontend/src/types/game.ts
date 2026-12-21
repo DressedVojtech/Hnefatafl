@@ -5,13 +5,17 @@ export type RuleVariant =
   | "ardri"
   | "tablut"
   | "tawlbwrdd"
+  | "edge_escape"
   | "custom";
 
 export type Side = "attackers" | "defenders";
 
+export type GameResult = "ongoing" | "attackers_win" | "defenders_win" | "draw" | "gameover";
+
 export type GameMode =
   | "human-vs-bot-att"
   | "human-vs-bot-def"
+  | "human-vs-human"
   | "local-2p"
   | "bot-vs-bot"
   | "online-random"
@@ -22,9 +26,14 @@ export interface CustomRules {
   boardSize: number;
   kingCanEscapeToCorners: boolean;
   kingCanAssistCapture: boolean;
-  shieldwallEnabled: boolean;
-  edgeFortressEnabled: boolean;
-  berserkEnabled: boolean;
+  fourSideKingCapture: boolean;
+  hostileThrone: boolean;
+  throneHostileToKing: boolean;
+  shieldWallCaptures: boolean;
+  exitFortWins: boolean;
+  shieldwallEnabled?: boolean;
+  edgeFortressEnabled?: boolean;
+  berserkEnabled?: boolean;
 }
 
 export interface GameConfig {
@@ -45,11 +54,32 @@ export interface PlayerInfo {
 }
 
 export interface GameState {
-  board: number[][];
+  board: string[][];
   size: number;
   turn: Side;
+  sideToMove: Side;
   moveCount: number;
   status: "playing" | "attackers_win" | "defenders_win" | "draw";
-  legalMoves?: string[];
+  result: GameResult;
+  legalMoves: string[];
   lastMove?: string | null;
+  evalScore: number;
+  bestMove?: string | null;
+  pv: string[];
+}
+
+export interface ReviewMoveAnalysis {
+  ply: number;
+  move: string;
+  side: Side;
+  evalBefore: number;
+  evalAfter: number;
+  bestMove?: string | null;
+  classification?: string;
+}
+
+export interface ReviewResponse {
+  moves: ReviewMoveAnalysis[];
+  positions: GameState[];
+  summary?: Record<string, unknown>;
 }
