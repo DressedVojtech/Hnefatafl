@@ -1,14 +1,33 @@
 import type { GameState, Side } from "../types/game";
 
+export type MoveGrade = "brilliant" | "best" | "good" | "inaccuracy" | "mistake" | "blunder";
+
 export interface MoveAnnotation {
   ply: number;
   move: string;
   side: Side;
   evalBefore: number;
   evalAfter: number;
+  delta: number;
   bestMove: string | null;
-  classification: "best" | "good" | "inaccuracy" | "mistake" | "blunder";
+  grade: MoveGrade;
+  symbol: string;
+  label: string;
+  color: string;
+  bg: string;
 }
+
+const GRADE_META: Record<
+  MoveGrade,
+  { symbol: string; label: string; color: string; bg: string }
+> = {
+  brilliant: { symbol: "!!", label: "Brilliant", color: "#2dd4bf", bg: "rgba(45, 212, 191, 0.14)" },
+  best: { symbol: "★", label: "Best", color: "#84cc16", bg: "rgba(132, 204, 22, 0.14)" },
+  good: { symbol: "✓", label: "Good", color: "#d6d3d1", bg: "rgba(214, 211, 209, 0.10)" },
+  inaccuracy: { symbol: "?!", label: "Inaccuracy", color: "#facc15", bg: "rgba(250, 204, 21, 0.14)" },
+  mistake: { symbol: "?", label: "Mistake", color: "#fb923c", bg: "rgba(251, 146, 60, 0.16)" },
+  blunder: { symbol: "??", label: "Blunder", color: "#f87171", bg: "rgba(248, 113, 113, 0.18)" },
+};
 
 function countSidePieces(board: string[][], side: Side): number {
   let count = 0;
@@ -21,7 +40,7 @@ function countSidePieces(board: string[][], side: Side): number {
   return count;
 }
 
-export function classifyMoves(moves: string[], positions: GameState[]): MoveAnnotation[] {
+export function classifyMoves(positions: GameState[], moves: string[]): MoveAnnotation[] {
   const annotations: MoveAnnotation[] = [];
 
   for (let i = 0; i < moves.length; i += 1) {
@@ -32,44 +51,55 @@ export function classifyMoves(moves: string[], positions: GameState[]): MoveAnno
     const played = moves[i];
     const mover: Side = before.sideToMove ?? (i % 2 === 0 ? "attackers" : "defenders");
 
-    const moverBefore = mover === "defenders" ? before.evalScore : -before.evalScore;
-    const moverAfter = mover === "defenders" ? after.evalScore : -after.evalScore;
-    const delta = moverAfter - moverBefore;
+    const evalBefore = before.evalScore ?? 0;
+    const evalAfter = after.evalScore ?? 0;
+    const moverBefore = mover === "defenders" ? evalBefore : -evalBefore;
+    const moverAfter = mover === "defenders" ? evalAfter : -evalAfter;
+    const delta = Math.round(moverAfter - moverBefore);
 
-    const isBest = Boolean(before.bestMove && played === before.bestMove);
+    const bestMove = before.bestMove ?? null;
+    const isBest = Boolean(bestMove && played === bestMove);
     const isMateOrWin =
       (mover === "defenders" && after.result === "defenders_win") ||
       (mover === "attackers" && after.result === "attackers_win");
-
-    let classification: MoveAnnotation["classification"] = "good";
-    if (isBest || isMateOrWin || delta >= -15) {
-      classification = "best";
-    } else if (delta >= -45) {
-      classification = "good";
-    } else if (delta >= -110) {
-      classification = "inaccuracy";
-    } else if (delta >= -240) {
-      classification = "mistake";
-    } else {
-      classification = "blunder";
-    }
 
     const lostPieceNextTurn =
       i + 2 < positions.length &&
       countSidePieces(positions[i + 2].board, mover) < countSidePieces(before.board, mover);
 
-    if (lostPieceNextTurn && classification === "best" && !isMateOrWin) {
-      classification = "good";
+    let grade: MoveGrade = "good";
+    if (isMateOrWin || (isBest && delta >= 80 && !lostPieceNextTurn)) {
+      grade = "brilliant";
+    } else if (isBest || delta >= -15) {
+      grade = "best";
+    } else if (delta >= -45) {
+      grade = "good";
+    } else if (delta >= -110) {
+      grade = "inaccuracy";
+    } else if (delta >= -240) {
+      grade = "mistake";
+    } else {
+      grade = "blunder";
     }
 
+    if (grade === "best" && lostPieceNextTurn) {
+      grade = "good";
+    }
+
+    const meta = GRADE_META[grade];
     annotations.push({
       ply: i + 1,
       move: played,
       side: mover,
-      evalBefore: before.evalScore,
-      evalAfter: after.evalScore,
-      bestMove: before.bestMove ?? null,
-      classification,
+      evalBefore,
+      evalAfter,
+      delta,
+      bestMove,
+      grade,
+      symbol: meta.symbol,
+      label: meta.label,
+      color: meta.color,
+      bg: meta.bg,
     });
   }
 
