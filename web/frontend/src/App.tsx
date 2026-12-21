@@ -499,6 +499,9 @@ export function App() {
 onFriendChallengeReceived: (data) => {
       setIncomingChallenge(data);
     },
+    onFriendChallengeDeclined: (data) => {
+      setFriendStatusMsg(data?.message ?? "Friend declined the invite.");
+    },
     onGameOver: (data) => {
       finishGame(data.winner === "attackers" ? "Attackers Win!" : "Defenders Win!", data.reason);
     }
@@ -852,8 +855,7 @@ onFriendChallengeReceived: (data) => {
           token={verifyToken}
           onVerified={(u) => setUser(u)}
           onContinue={() => {
-            window.history.replaceState({}, "", "/");
-            setVerifyToken(null);
+setVerifyToken(null);
             setScreen("setup");
           }}
         />
@@ -1192,7 +1194,7 @@ onFriendChallengeReceived: (data) => {
                   <button
                     type="button"
                     className="btn"
-                    onClick={() => setIncomingChallenge(null)}
+                    onClick={() => { socket.declineFriendChallenge(incomingChallenge.fromId); setIncomingChallenge(null); }}
                   >
                     Decline
                   </button>
