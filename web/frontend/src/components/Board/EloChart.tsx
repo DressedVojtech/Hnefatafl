@@ -23,7 +23,7 @@ export function EloChart({ points }: EloChartProps) {
         ? width / 2
         : pad + (idx / (points.length - 1)) * (width - pad * 2);
     const y = height - pad - ((p.elo - minVal) / span) * (height - pad * 2);
-    return { x, y, elo: p.elo, label: p.created_at ?? `#${idx + 1}` };
+    return { x, y, elo: p.elo, label: p.createdAt ?? `#${idx + 1}` };
   });
 
   const polyline = coords.map((c) => `${c.x},${c.y}`).join(" ");
