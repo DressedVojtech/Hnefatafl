@@ -250,22 +250,6 @@ export function SetupScreen({ category, isLoggedIn, onStart, onCreateFriendInvit
               >
                 {category === "online" ? "Find Opponent" : category === "friend" ? "Create Invite Link" : "Start Game"}
               </button>
-              {(category === "online" || category === "friend") && (
-                <button
-                  type="button"
-                  className="btn"
-                  style={{ padding: "10px 18px", fontSize: 14, flex: "none", height: "auto" }}
-                  onClick={() => {
-                    if (!isLoggedIn) {
-                      alert("Sign in first to play with a friend.");
-                      return;
-                    }
-                    alert("Open your Profile (click your name in the top bar) to challenge a friend from your friends list.");
-                  }}
-                >
-                  Play with Friend
-                </button>
-              )}
             </div>
           </div>
 

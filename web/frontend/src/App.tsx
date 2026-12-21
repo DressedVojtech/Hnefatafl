@@ -479,7 +479,20 @@ export function App() {
       else if (data.state.result === "defenders_win") finishGame("Defenders Win!", "The King has escaped.");
       else if (data.state.result === "draw" || data.state.result === "gameover") finishGame("Game Over", "The match has ended.");
     },
-    onGameOver: (data) => {
+        onFriendRoomCreated: (data) => {
+      const url = `${window.location.origin}/play/${encodeURIComponent(data.code)}`;
+      setFriendInviteUrl(url);
+      setFriendWaiting(true);
+      setLoadingText(null);
+      window.history.replaceState({}, "", `/play/${encodeURIComponent(data.code)}`);
+    },
+    onWaitingForFriend: (data) => {
+      const url = `${window.location.origin}/play/${encodeURIComponent(data.code)}`;
+      setFriendInviteUrl(url);
+      setFriendWaiting(true);
+      setLoadingText(null);
+    },
+onGameOver: (data) => {
       finishGame(data.winner === "attackers" ? "Attackers Win!" : "Defenders Win!", data.reason);
     }
   });
@@ -849,7 +862,22 @@ export function App() {
           onFriendsCountChange={setIncomingFriendsCount}
         />
       ) : screen === "setup" || !config ? (
-        <SetupScreen category={playSub} isLoggedIn={Boolean(user)} onStart={handleStart} />
+        <SetupScreen category={playSub} isLoggedIn={Boolean(user)} onStart={handleStart} 
+          friendInviteUrl={friendInviteUrl}
+          friendWaiting={friendWaiting}
+          onCreateFriendInvite={({ config: cfg, side }) => {
+            setIsOnline(false);
+            setConfig(cfg);
+            setFriendWaiting(true);
+            setLoadingText("Creating invite link...");
+            socket.createFriendRoom({
+              rules: cfg.rules,
+              time_sec: cfg.timeSec,
+              side,
+              custom_rules: cfg.customRules,
+            });
+          }}
+        />
       ) : (
         <section className="app">
           <main className="board-area">
