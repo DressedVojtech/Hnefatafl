@@ -32,7 +32,6 @@ const DEFAULT_CUSTOM: CustomRules = {
   boardSize: 11,
   kingCanEscapeToCorners: true,
   kingCanAssistCapture: true,
-  throneIsHostile: true,
   anvilCaptureEnabled: false,
   shieldwallEnabled: false,
   edgeFortressEnabled: false,
@@ -109,9 +108,6 @@ export function SetupScreen({
           customRules.kingCanEscapeToCorners
             ? "King escapes to any corner square."
             : "King cannot escape to corners.",
-          customRules.throneIsHostile
-            ? "Throne acts as a hostile square."
-            : "Throne is neutral outside capture.",
           customRules.kingCanAssistCapture
             ? "King may assist in capturing attackers."
             : "King is unarmed and cannot assist in capturing.",
@@ -160,7 +156,7 @@ export function SetupScreen({
         botSide === "random" ? (Math.random() < 0.5 ? "attackers" : "defenders") : botSide;
       mode = resolvedSide === "attackers" ? "human-vs-bot-att" : "human-vs-bot-def";
     } else if (category === "local") {
-      mode = "local";
+      mode = "local-2p";
     } else if (category === "bvb") {
       mode = "bot-vs-bot";
     }
