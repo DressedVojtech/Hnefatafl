@@ -359,7 +359,7 @@ export function App() {
             guestSide = mySide;
             const opp = mySide === "attackers" ? op.defenders : op.attackers;
             opponentName = opp.username;
-            opponentElo = opp.elo;
+            opponentElo = opp.elo ?? 1200;
             affectsElo = true;
           } else if (cfg.mode === "bot-vs-bot") {
             attackersName = `Bot (${botElo})`;
