@@ -54,6 +54,7 @@ export function AppSidebar({
         items: [
           { id: "online", label: "Play Online" },
           { id: "bot", label: "Play vs Bot" },
+          { id: "friend", label: "Play with Friend" },
           { id: "local", label: "Local 2 Players" },
           { id: "bvb", label: "Bot vs Bot" },
         ],
