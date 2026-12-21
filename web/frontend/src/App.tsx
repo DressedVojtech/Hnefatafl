@@ -167,6 +167,8 @@ export function App() {
   const [isOnline, setIsOnline] = useState(false);
   const [myOnlineSide, setMyOnlineSide] = useState<Side | null>(null);
   const [onlinePlayers, setOnlinePlayers] = useState<{ attackers: PlayerInfo; defenders: PlayerInfo } | null>(null);
+  const [friendInviteUrl, setFriendInviteUrl] = useState<string | null>(null);
+  const [friendWaiting, setFriendWaiting] = useState(false);
 
   const configRef = useRef<GameConfig | null>(config);
   const movesRef = useRef<string[]>(moves);
@@ -449,6 +451,9 @@ export function App() {
     },
     onMatchFound: (data) => {
       setLoadingText(null);
+      setFriendWaiting(false);
+      setFriendInviteUrl(null);
+      setScreen("game");
       setIsOnline(true);
       setMyOnlineSide(data.side);
       setOnlinePlayers(data.players);
