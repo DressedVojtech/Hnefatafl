@@ -16,6 +16,7 @@ app = Flask(__name__, static_folder="static", static_url_path="")
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "hnefatafl-dev-secret-change-me")
 socketio = SocketIO(app, cors_allowed_origins="*")
 
+
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENGINE_PATH = os.path.join(BASE_DIR, "build", "hnefatafl_engine")
 DB_PATH = os.environ.get("DB_PATH", os.path.join(BASE_DIR, "data", "hnefatafl.db"))
@@ -28,517 +29,35 @@ friend_invites: dict[str, dict] = {}
 sid_to_room: dict[str, str] = {}
 
 
-def get_db():
-    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+from .db import (
+    ensure_user_mode_ratings,
+    ensure_user_ratings,
+    get_db,
+    get_user_dict,
+    get_user_rating,
+    init_db,
+    send_email,
+    set_db_path,
+    update_elo,
+)
+
+set_db_path(DB_PATH)
 
 
-def init_db():
-    with get_db() as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                username TEXT UNIQUE NOT NULL,
-                password_hash TEXT NOT NULL,
-                elo INTEGER NOT NULL DEFAULT 1200,
-                wins INTEGER NOT NULL DEFAULT 0,
-                losses INTEGER NOT NULL DEFAULT 0,
-                draws INTEGER NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS user_ratings (
-                user_id INTEGER NOT NULL,
-                time_sec INTEGER NOT NULL,
-                elo INTEGER NOT NULL DEFAULT 1200,
-                wins INTEGER NOT NULL DEFAULT 0,
-                losses INTEGER NOT NULL DEFAULT 0,
-                draws INTEGER NOT NULL DEFAULT 0,
-                PRIMARY KEY (user_id, time_sec),
-                FOREIGN KEY (user_id) REFERENCES users(id)
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS elo_history (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
-                time_sec INTEGER NOT NULL,
-                elo INTEGER NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (user_id) REFERENCES users(id)
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS friends (
-                user_id INTEGER NOT NULL,
-                friend_id INTEGER NOT NULL,
-                status TEXT NOT NULL DEFAULT 'pending',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                PRIMARY KEY (user_id, friend_id),
-                FOREIGN KEY (user_id) REFERENCES users(id),
-                FOREIGN KEY (friend_id) REFERENCES users(id)
-            )
-            """
-        )
-        cols = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
-        if "email" not in cols:
-            conn.execute("ALTER TABLE users ADD COLUMN email TEXT")
-            conn.execute("DROP INDEX IF EXISTS idx_users_email")
-        if "email_verified" not in cols:
-            conn.execute("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0")
+from .engine import (
+    ENGINE_PATH,
+    build_rules_command,
+    parse_engine_state,
+    parse_single_block,
+    run_engine_commands,
+)
 
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS pending_registrations (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                username TEXT NOT NULL,
-                email TEXT NOT NULL,
-                password_hash TEXT NOT NULL,
-                token_hash TEXT UNIQUE NOT NULL,
-                expires_at INTEGER NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS email_verifications (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
-                token_hash TEXT UNIQUE NOT NULL,
-                expires_at INTEGER NOT NULL,
-                used INTEGER NOT NULL DEFAULT 0,
-                FOREIGN KEY (user_id) REFERENCES users(id)
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS password_resets (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
-                token_hash TEXT UNIQUE NOT NULL,
-                expires_at INTEGER NOT NULL,
-                used INTEGER NOT NULL DEFAULT 0,
-                FOREIGN KEY (user_id) REFERENCES users(id)
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS account_deletions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
-                token_hash TEXT UNIQUE NOT NULL,
-                expires_at INTEGER NOT NULL,
-                used INTEGER NOT NULL DEFAULT 0,
-                FOREIGN KEY (user_id) REFERENCES users(id)
-            )
-            """
-        )
-        conn.commit()
-
-
-def send_email(to_addr: str, subject: str, body: str) -> None:
-    host = os.environ.get("SMTP_HOST", "")
-    port = int(os.environ.get("SMTP_PORT", "587"))
-    user = os.environ.get("SMTP_USER", "")
-    password = os.environ.get("SMTP_PASS", "")
-    from_addr = os.environ.get("SMTP_FROM", user or "noreply@hnefatafl.local")
-
-    if not host:
-        print(f"[EMAIL-DEV] To: {to_addr} | Subject: {subject}\n{body}", flush=True)
-        return
-
-    msg = EmailMessage()
-    msg["Subject"] = subject
-    msg["From"] = from_addr
-    msg["To"] = to_addr
-    msg.set_content(body)
-
-    with smtplib.SMTP(host, port, timeout=10) as smtp:
-        smtp.starttls()
-        if user and password:
-            smtp.login(user, password)
-        smtp.send_message(msg)
-
-
-def _ensure_friends_status_column():
-    with get_db() as conn:
-        cols = [r[1] for r in conn.execute("PRAGMA table_info(friends)").fetchall()]
-        if "status" not in cols:
-            conn.execute("ALTER TABLE friends ADD COLUMN status TEXT NOT NULL DEFAULT 'accepted'")
-            conn.commit()
-
-
-init_db()
-_ensure_friends_status_column()
-
-RULE_VARIANTS = [
-    "copenhagen",
-    "fetlar",
-    "edge_escape",
-    "tawlbwrdd",
-    "tablut",
-    "ashton_tablut",
-    "brandubh",
-]
-
-
-def _ensure_mode_rating_tables():
-    with get_db() as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS user_mode_ratings (
-                user_id INTEGER NOT NULL,
-                rules TEXT NOT NULL,
-                time_sec INTEGER NOT NULL,
-                elo INTEGER NOT NULL DEFAULT 1200,
-                wins INTEGER NOT NULL DEFAULT 0,
-                losses INTEGER NOT NULL DEFAULT 0,
-                draws INTEGER NOT NULL DEFAULT 0,
-                PRIMARY KEY (user_id, rules, time_sec),
-                FOREIGN KEY (user_id) REFERENCES users(id)
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS elo_mode_history (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
-                rules TEXT NOT NULL,
-                time_sec INTEGER NOT NULL,
-                elo INTEGER NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (user_id) REFERENCES users(id)
-            )
-            """
-        )
-        conn.commit()
-
-
-def ensure_user_mode_ratings(user_id: int, rules: str = "copenhagen"):
-    if rules not in RULE_VARIANTS:
-        rules = "copenhagen"
-    with get_db() as conn:
-        for tc in TIME_CONTROLS:
-            row = conn.execute(
-                "SELECT elo FROM user_mode_ratings WHERE user_id = ? AND rules = ? AND time_sec = ?",
-                (user_id, rules, tc),
-            ).fetchone()
-            if not row:
-                conn.execute(
-                    "INSERT INTO user_mode_ratings (user_id, rules, time_sec, elo) VALUES (?, ?, ?, 1200)",
-                    (user_id, rules, tc),
-                )
-                conn.execute(
-                    "INSERT INTO elo_mode_history (user_id, rules, time_sec, elo) VALUES (?, ?, ?, 1200)",
-                    (user_id, rules, tc),
-                )
-        conn.commit()
-
-
-_ensure_mode_rating_tables()
-
-
-def ensure_user_ratings(user_id: int):
-    with get_db() as conn:
-        for tc in TIME_CONTROLS:
-            row = conn.execute(
-                "SELECT elo FROM user_ratings WHERE user_id = ? AND time_sec = ?",
-                (user_id, tc),
-            ).fetchone()
-            if not row:
-                conn.execute(
-                    "INSERT INTO user_ratings (user_id, time_sec, elo) VALUES (?, ?, 1200)",
-                    (user_id, tc),
-                )
-                conn.execute(
-                    "INSERT INTO elo_history (user_id, time_sec, elo) VALUES (?, ?, 1200)",
-                    (user_id, tc),
-                )
-        conn.commit()
-
-
-def get_user_rating(user_id: int, time_sec: int) -> int:
-    ensure_user_ratings(user_id)
-    with get_db() as conn:
-        row = conn.execute(
-            "SELECT elo FROM user_ratings WHERE user_id = ? AND time_sec = ?",
-            (user_id, time_sec),
-        ).fetchone()
-    return row["elo"] if row else 1200
-
-
-def get_user_dict(user_id: int) -> dict | None:
-    ensure_user_ratings(user_id)
-    with get_db() as conn:
-        row = conn.execute(
-            "SELECT id, username, elo, wins, losses, draws, created_at FROM users WHERE id = ?",
-            (user_id,),
-        ).fetchone()
-        if not row:
-            return None
-        ratings_rows = conn.execute(
-            "SELECT time_sec, elo, wins, losses, draws FROM user_ratings WHERE user_id = ?",
-            (user_id,),
-        ).fetchall()
-    d = dict(row)
-    total_games = d["wins"] + d["losses"] + d["draws"]
-    d["provisional"] = total_games < 10
-    d["ratings"] = {}
-    for r in ratings_rows:
-        rd = dict(r)
-        rd["provisional"] = (rd["wins"] + rd["losses"] + rd["draws"]) < 10
-        d["ratings"][str(r["time_sec"])] = rd
-    return d
-
-
-def _get_k_factor(games_played: int) -> int:
-    if games_played < 5:
-        return 128
-    if games_played < 10:
-        return 64
-    return 32
-
-
-def update_elo(att_id: int | None, def_id: int | None, outcome: str, time_sec: int, rules: str = "copenhagen"):
-    if not att_id or not def_id:
-        return
-    ensure_user_ratings(att_id)
-    ensure_user_ratings(def_id)
-    with get_db() as conn:
-        att = conn.execute(
-            "SELECT elo, wins, losses, draws FROM user_ratings WHERE user_id = ? AND time_sec = ?",
-            (att_id, time_sec),
-        ).fetchone()
-        dfn = conn.execute(
-            "SELECT elo, wins, losses, draws FROM user_ratings WHERE user_id = ? AND time_sec = ?",
-            (def_id, time_sec),
-        ).fetchone()
-        if not att or not dfn:
-            return
-
-        r_a, r_d = att["elo"], dfn["elo"]
-        e_a = 1.0 / (1.0 + 10.0 ** ((r_d - r_a) / 400.0))
-        e_d = 1.0 - e_a
-
-        if outcome == "attackers_win":
-            s_a, s_d = 1.0, 0.0
-            a_col, d_col = "wins", "losses"
-        elif outcome == "defenders_win":
-            s_a, s_d = 0.0, 1.0
-            a_col, d_col = "losses", "wins"
-        else:
-            s_a, s_d = 0.5, 0.5
-            a_col, d_col = "draws", "draws"
-
-        k_a = _get_k_factor(att["wins"] + att["losses"] + att["draws"])
-        k_d = _get_k_factor(dfn["wins"] + dfn["losses"] + dfn["draws"])
-        new_a = max(100, round(r_a + k_a * (s_a - e_a)))
-        new_d = max(100, round(r_d + k_d * (s_d - e_d)))
-
-        conn.execute(
-            f"UPDATE user_ratings SET elo = ?, {a_col} = {a_col} + 1 WHERE user_id = ? AND time_sec = ?",
-            (new_a, att_id, time_sec),
-        )
-        conn.execute(
-            f"UPDATE user_ratings SET elo = ?, {d_col} = {d_col} + 1 WHERE user_id = ? AND time_sec = ?",
-            (new_d, def_id, time_sec),
-        )
-        conn.execute(f"UPDATE users SET elo = ?, {a_col} = {a_col} + 1 WHERE id = ?", (new_a, att_id))
-        conn.execute(f"UPDATE users SET elo = ?, {d_col} = {d_col} + 1 WHERE id = ?", (new_d, def_id))
-
-        conn.execute("INSERT INTO elo_history (user_id, time_sec, elo) VALUES (?, ?, ?)", (att_id, time_sec, new_a))
-        conn.execute("INSERT INTO elo_history (user_id, time_sec, elo) VALUES (?, ?, ?)", (def_id, time_sec, new_d))
-        conn.commit()
-
-    # Zároveň aktualizovat rating a historii zvlášť pro daný herní mód (rules, time_sec)
-    if rules in RULE_VARIANTS:
-        ensure_user_mode_ratings(att_id, rules)
-        ensure_user_mode_ratings(def_id, rules)
-        with get_db() as conn:
-            m_att = conn.execute(
-                "SELECT elo, wins, losses, draws FROM user_mode_ratings WHERE user_id = ? AND rules = ? AND time_sec = ?",
-                (att_id, rules, time_sec),
-            ).fetchone()
-            m_dfn = conn.execute(
-                "SELECT elo, wins, losses, draws FROM user_mode_ratings WHERE user_id = ? AND rules = ? AND time_sec = ?",
-                (def_id, rules, time_sec),
-            ).fetchone()
-            if m_att and m_dfn:
-                mr_a, mr_d = m_att["elo"], m_dfn["elo"]
-                me_a = 1.0 / (1.0 + 10.0 ** ((mr_d - mr_a) / 400.0))
-                me_d = 1.0 - me_a
-                mk_a = _get_k_factor(m_att["wins"] + m_att["losses"] + m_att["draws"])
-                mk_d = _get_k_factor(m_dfn["wins"] + m_dfn["losses"] + m_dfn["draws"])
-                mnew_a = max(100, round(mr_a + mk_a * (s_a - me_a)))
-                mnew_d = max(100, round(mr_d + mk_d * (s_d - me_d)))
-                conn.execute(
-                    f"UPDATE user_mode_ratings SET elo = ?, {a_col} = {a_col} + 1 WHERE user_id = ? AND rules = ? AND time_sec = ?",
-                    (mnew_a, att_id, rules, time_sec),
-                )
-                conn.execute(
-                    f"UPDATE user_mode_ratings SET elo = ?, {d_col} = {d_col} + 1 WHERE user_id = ? AND rules = ? AND time_sec = ?",
-                    (mnew_d, def_id, rules, time_sec),
-                )
-                conn.execute(
-                    "INSERT INTO elo_mode_history (user_id, rules, time_sec, elo) VALUES (?, ?, ?, ?)",
-                    (att_id, rules, time_sec, mnew_a),
-                )
-                conn.execute(
-                    "INSERT INTO elo_mode_history (user_id, rules, time_sec, elo) VALUES (?, ?, ?, ?)",
-                    (def_id, rules, time_sec, mnew_d),
-                )
-                conn.commit()
-
-
-def build_rules_command(rules: str, custom_rules: dict | None = None) -> str:
-    if rules != "custom" or not custom_rules:
-        return f"rules {rules}"
-    board_size = int(custom_rules.get("boardSize", 11))
-    escape = 1 if custom_rules.get("kingCanEscapeToCorners", True) else 0
-    four_side = 1 if custom_rules.get("fourSideKingCapture", True) else 0
-    king_assist = 1 if custom_rules.get("kingCanAssistCapture", True) else 0
-    hostile_throne = 1 if custom_rules.get("hostileThrone", True) else 0
-    throne_king = 1 if custom_rules.get("throneHostileToKing", True) else 0
-    shield_wall = 1 if custom_rules.get("shieldWallCaptures", False) else 0
-    exit_fort = 1 if custom_rules.get("exitFortWins", False) else 0
-    return (
-        f"rules custom {board_size} {escape} {four_side} {king_assist} "
-        f"{hostile_throne} {throne_king} {shield_wall} {exit_fort}"
-    )
-
-
-def run_engine_commands(commands: list[str], timeout: int = 120) -> str:
-    if not os.path.exists(ENGINE_PATH):
-        raise FileNotFoundError(f"Engine binary not found at {ENGINE_PATH}")
-    input_data = "\n".join(commands + ["quit"]) + "\n"
-    proc = subprocess.run(
-        [ENGINE_PATH],
-        input=input_data,
-        text=True,
-        capture_output=True,
-        check=True,
-        timeout=timeout,
-    )
-    return proc.stdout
-
-
-def parse_single_block(lines: list[str]) -> dict:
-    board_rows = []
-    side_to_move = "attackers"
-    legal_moves = []
-    eval_score = 0
-    best_move = None
-    pv = []
-    nodes = 0
-    time_ms = 0
-    result = "ongoing"
-
-    for line in lines:
-        line = line.strip()
-        if not line:
-            continue
-        parts = line.split()
-        if len(parts) in (8, 10, 12) and parts[0].isdigit():
-            board_rows.append(parts[1:])
-        elif line.startswith("Side to move:"):
-            side_to_move = "attackers" if "Attackers" in line else "defenders"
-        elif line.startswith("moves ("):
-            if ":" in line:
-                move_part = line.split(":", 1)[1].strip()
-                if move_part:
-                    legal_moves = move_part.split()
-        elif line.startswith("eval "):
-            try:
-                raw_score = int(line.split()[1])
-                eval_score = raw_score if side_to_move == "defenders" else -raw_score
-            except (IndexError, ValueError):
-                pass
-        elif line.startswith("info "):
-            if "result attackers_win" in line:
-                result = "attackers_win"
-            elif "result defenders_win" in line:
-                result = "defenders_win"
-            elif "result draw" in line:
-                result = "draw"
-            elif "game over" in line and result == "ongoing":
-                result = "gameover"
-            else:
-                tokens = line.split()
-                for i, tok in enumerate(tokens):
-                    if tok == "score" and i + 1 < len(tokens):
-                        raw_s = int(tokens[i + 1])
-                        eval_score = raw_s if side_to_move == "defenders" else -raw_s
-                    elif tok == "nodes" and i + 1 < len(tokens):
-                        nodes = int(tokens[i + 1])
-                    elif tok == "time" and i + 1 < len(tokens):
-                        time_ms = int(tokens[i + 1])
-                    elif tok == "pv":
-                        pv = tokens[i + 1 :]
-                        break
-        elif line.startswith("bestmove "):
-            bm = line.split()[1]
-            if bm != "none":
-                best_move = bm
-
-    return {
-        "board": board_rows,
-        "sideToMove": side_to_move,
-        "legalMoves": legal_moves,
-        "evalScore": eval_score,
-        "bestMove": (
-            _weaken_bot_move_choice(
-                int(rules.get("bot_elo", 1200)) if isinstance(rules, dict) and rules.get("bot_elo") is not None else 1200,
-                best_move,
-                [best_move] if best_move else [],
-            )
-            if _weaken_bot_move_choice is not None and isinstance(rules, dict) and rules.get("bot_elo") is not None and int(rules.get("bot_elo", 1200)) <= 500
-            else best_move
-        ),
-        "pv": pv,
-        "nodes": nodes,
-        "timeMs": time_ms,
-        "result": result,
-    }
-
-
-# --- BOT_WEAKENER_HOOK ---
-try:
-    from web.bot_weakener import weaken_bot_move_choice as _weaken_bot_move_choice
-except Exception:
-    try:
-        from bot_weakener import weaken_bot_move_choice as _weaken_bot_move_choice
-    except Exception:
-        _weaken_bot_move_choice = None
-
-def parse_engine_state(
-    moves: list[str],
-    rules: str = "copenhagen",
-    custom_rules: dict | None = None,
-    depth: int | None = None,
-) -> dict:
-    commands = [build_rules_command(rules, custom_rules)]
-    pos_cmd = "position startpos"
-    if moves:
-        pos_cmd += " moves " + " ".join(moves)
-    commands.extend([pos_cmd, "d", "moves", "eval"])
-    if depth is not None:
-        commands.append(f"go depth {depth}")
-    output = run_engine_commands(commands)
-    return parse_single_block(output.strip().splitlines())
-
+from .games_store import (
+    ensure_games_columns as _store_ensure_games_columns,
+    ensure_games_table as _store_ensure_games_table,
+    format_moves_pgn as _store_format_moves_pgn,
+    save_game_record as _store_save_game_record,
+)
 
 # --- AUTH & PROFILE API ---
 
@@ -1160,202 +679,22 @@ def api_review():
 
 # --- WEBSOCKET ONLINE MATCHMAKING ---
 
-def remove_from_queues(sid: str):
-    for key in list(waiting_queue.keys()):
-        waiting_queue[key] = [p for p in waiting_queue[key] if p["sid"] != sid]
-        if not waiting_queue[key]:
-            del waiting_queue[key]
 
 
-def start_online_game(att: dict, dfn: dict, rules: str, is_rated: bool, time_sec: int):
-    room_id = str(uuid.uuid4())[:8]
-    initial_state = parse_engine_state([], rules=rules, depth=None)
-    games[room_id] = {
-        "room_id": room_id,
-        "rules": rules,
-        "rated": is_rated,
-        "time_sec": time_sec,
-        "moves": [],
-        "attackers": att,
-        "defenders": dfn,
-        "state": initial_state,
-        "finished": False,
-        "takeback_from": None,
-        "rematch_from": None,
-    }
-    sid_to_room[att["sid"]] = room_id
-    sid_to_room[dfn["sid"]] = room_id
-    join_room(room_id, sid=att["sid"])
-    join_room(room_id, sid=dfn["sid"])
-    players_payload = {
-        "attackers": {"username": att["username"], "elo": att["elo"]},
-        "defenders": {"username": dfn["username"], "elo": dfn["elo"]},
-    }
-    for p_obj, side_name in ((att, "attackers"), (dfn, "defenders")):
-        socketio.emit("match_found", {
-            "roomId": room_id,
-            "rules": rules,
-            "rated": is_rated,
-            "timeSec": time_sec,
-            "side": side_name,
-            "players": players_payload,
-            "state": initial_state,
-            "moves": [],
-        }, to=p_obj["sid"])
 
 
-@socketio.on("find_match")
-def on_find_match(data):
-    sid = request.sid
-    data = data or {}
-    rules = data.get("rules", "copenhagen")
-    is_rated = bool(data.get("rated", False))
-    time_sec = int(data.get("timeSec", 300))
-    if time_sec not in TIME_CONTROLS:
-        time_sec = 300
-    if rules == "custom":
-        emit("match_error", {"error": "Custom rules are not supported in random matchmaking."})
-        return
-    uid = session.get("user_id")
-    user = get_user_dict(uid) if uid else None
-    if is_rated and not user:
-        emit("match_error", {"error": "Please sign in to play Rated matches."})
-        return
-    player = {
-        "sid": sid,
-        "user_id": user["id"] if user else None,
-        "username": user["username"] if user else "Guest",
-        "elo": get_user_rating(user["id"], time_sec) if user else 1200,
-    }
-    remove_from_queues(sid)
-    key = (rules, is_rated, time_sec)
-    candidates = [p for p in waiting_queue.get(key, []) if p["sid"] != sid]
-    if candidates:
-        candidates.sort(key=lambda p: abs(p["elo"] - player["elo"]))
-        opponent = candidates[0]
-        waiting_queue[key] = [p for p in waiting_queue[key] if p["sid"] != opponent["sid"]]
-        if not waiting_queue[key]:
-            del waiting_queue[key]
-        att, dfn = (player, opponent) if random.random() < 0.5 else (opponent, player)
-        start_online_game(att, dfn, rules, is_rated, time_sec)
-    else:
-        waiting_queue.setdefault(key, []).append(player)
-        emit("waiting_for_opponent", {"rules": rules, "rated": is_rated, "timeSec": time_sec})
 
 
-@socketio.on("cancel_matchmaking")
-def on_cancel_matchmaking():
-    remove_from_queues(request.sid)
-    emit("matchmaking_cancelled")
 
 
-@socketio.on("online_move")
-def on_online_move(data):
-    sid = request.sid
-    room_id = sid_to_room.get(sid)
-    if not room_id or room_id not in games:
-        return
-    game = games[room_id]
-    if game["finished"]:
-        return
-    move_str = (data or {}).get("move", "")
-    state = game["state"]
-    expected_sid = game["attackers"]["sid"] if state["sideToMove"] == "attackers" else game["defenders"]["sid"]
-    if sid != expected_sid or move_str not in state["legalMoves"]:
-        return
-    game["takeback_from"] = None
-    game["moves"].append(move_str)
-    new_state = parse_engine_state(game["moves"], rules=game["rules"], depth=None)
-    game["state"] = new_state
-    if new_state["result"] != "ongoing":
-        game["finished"] = True
-        saved_id = save_game_record(
-            owner_id=game["attackers"].get("user_id") or game["defenders"].get("user_id"),
-            mode="online",
-            rules=game.get("rules", "copenhagen"),
-            time_sec=game.get("time_sec", 0),
-            is_rated=bool(game.get("rated")),
-            att_id=game["attackers"].get("user_id"),
-            def_id=game["defenders"].get("user_id"),
-            att_name=game["attackers"].get("username", "Attackers"),
-            def_name=game["defenders"].get("username", "Defenders"),
-            att_elo=game["attackers"].get("elo"),
-            def_elo=game["defenders"].get("elo"),
-            result=new_state["result"],
-            moves_list=game.get("moves", []),
-        )
-        game["saved_id"] = saved_id
-        if game["rated"] and new_state["result"] in ("attackers_win", "defenders_win", "draw"):
-            update_elo(game["attackers"]["user_id"], game["defenders"]["user_id"], new_state["result"], game["time_sec"], game.get("rules", "copenhagen"))
-    socketio.emit("game_update", {
-        "moves": game["moves"],
-        "lastMove": move_str,
-        "state": new_state,
-    }, room=room_id)
 
 
-@socketio.on("offer_takeback")
-def on_offer_takeback():
-    sid = request.sid
-    room_id = sid_to_room.get(sid)
-    if not room_id or room_id not in games:
-        return
-    game = games[room_id]
-    if game["finished"] or game["rated"] or not game["moves"]:
-        return
-    game["takeback_from"] = sid
-    opp_sid = game["defenders"]["sid"] if sid == game["attackers"]["sid"] else game["attackers"]["sid"]
-    socketio.emit("takeback_offered", {}, to=opp_sid)
 
 
-@socketio.on("accept_takeback")
-def on_accept_takeback():
-    sid = request.sid
-    room_id = sid_to_room.get(sid)
-    if not room_id or room_id not in games:
-        return
-    game = games[room_id]
-    if game["finished"] or game["rated"] or not game["takeback_from"] or game["takeback_from"] == sid:
-        return
-    game["takeback_from"] = None
-    if game["moves"]:
-        game["moves"].pop()
-    new_state = parse_engine_state(game["moves"], rules=game["rules"], depth=None)
-    game["state"] = new_state
-    socketio.emit("takeback_accepted", {"moves": game["moves"], "state": new_state}, room=room_id)
 
 
-@socketio.on("offer_rematch")
-def on_offer_rematch():
-    sid = request.sid
-    room_id = sid_to_room.get(sid)
-    if not room_id or room_id not in games:
-        return
-    game = games[room_id]
-    if not game["finished"]:
-        return
-    game["rematch_from"] = sid
-    opp_sid = game["defenders"]["sid"] if sid == game["attackers"]["sid"] else game["attackers"]["sid"]
-    socketio.emit("rematch_offered", {}, to=opp_sid)
 
 
-@socketio.on("accept_rematch")
-def on_accept_rematch():
-    sid = request.sid
-    room_id = sid_to_room.get(sid)
-    if not room_id or room_id not in games:
-        return
-    game = games[room_id]
-    if not game["finished"] or not game["rematch_from"] or game["rematch_from"] == sid:
-        return
-    # Otočení rolí pro odvetu
-    new_att = game["defenders"]
-    new_dfn = game["attackers"]
-    if new_att["user_id"]:
-        new_att = {**new_att, "elo": get_user_rating(new_att["user_id"], game["time_sec"])}
-    if new_dfn["user_id"]:
-        new_dfn = {**new_dfn, "elo": get_user_rating(new_dfn["user_id"], game["time_sec"])}
-    start_online_game(new_att, new_dfn, game["rules"], game["rated"], game["time_sec"])
 
 
 def _save_online_game(game: dict, winner: str, reason: str) -> None:
@@ -1381,147 +720,77 @@ def _save_online_game(game: dict, winner: str, reason: str) -> None:
     )
 
 
-@socketio.on("online_resign")
-def on_online_resign():
-    sid = request.sid
-    room_id = sid_to_room.get(sid)
-    if not room_id or room_id not in games:
-        return
-    game = games[room_id]
-    if game["finished"]:
-        return
-    game["finished"] = True
-    winner = "defenders" if sid == game["attackers"]["sid"] else "attackers"
-    if game["rated"]:
-        update_elo(game["attackers"]["user_id"], game["defenders"]["user_id"], f"{winner}_win", game["time_sec"], game.get("rules", "copenhagen"))
-    _save_online_game(game, winner, "Opponent resigned.")
-    socketio.emit("game_over_online", {"winner": winner, "reason": "Opponent resigned."}, room=room_id)
-
-
-@socketio.on("disconnect")
-def on_disconnect():
-    sid = request.sid
-    remove_from_queues(sid)
-    room_id = sid_to_room.pop(sid, None)
-    if room_id and room_id in games:
-        game = games[room_id]
-        if not game["finished"]:
-            game["finished"] = True
-            winner = "defenders" if sid == game["attackers"]["sid"] else "attackers"
-            if game["rated"]:
-                update_elo(game["attackers"]["user_id"], game["defenders"]["user_id"], f"{winner}_win", game["time_sec"], game.get("rules", "copenhagen"))
-            _save_online_game(game, winner, "Opponent disconnected.")
-            socketio.emit("game_over_online", {"winner": winner, "reason": "Opponent disconnected."}, room=room_id)
-        leave_room(room_id, sid=sid)
 
 
 
+
+
+
+from .sockets import register_socket_handlers
+
+register_socket_handlers(
+    socketio,
+    waiting_queue=waiting_queue,
+    games=games,
+    friend_invites=friend_invites,
+    sid_to_room=sid_to_room,
+    get_db=get_db,
+    get_user_dict=get_user_dict,
+    get_user_rating=get_user_rating,
+    parse_engine_state=parse_engine_state,
+    update_elo=update_elo,
+    save_online_game=_save_online_game,
+    time_controls=TIME_CONTROLS,
+)
 
 def _ensure_games_table():
-    with get_db() as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS games (
-                id TEXT PRIMARY KEY,
-                rules TEXT NOT NULL,
-                time_sec INTEGER NOT NULL,
-                is_rated INTEGER NOT NULL DEFAULT 0,
-                owner_id INTEGER,
-                mode TEXT NOT NULL DEFAULT 'online',
-                attackers_id INTEGER,
-                defenders_id INTEGER,
-                attackers_name TEXT NOT NULL,
-                defenders_name TEXT NOT NULL,
-                attackers_elo INTEGER,
-                defenders_elo INTEGER,
-                result TEXT NOT NULL,
-                reason TEXT DEFAULT '',
-                moves TEXT NOT NULL,
-                pgn TEXT NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (attackers_id) REFERENCES users(id),
-                FOREIGN KEY (defenders_id) REFERENCES users(id)
-            )
-            """
-        )
-        conn.commit()
-
+    return _store_ensure_games_table(get_db)
 
 def format_moves_pgn(moves_list: list[str], rules: str, att_name: str, def_name: str, result: str) -> str:
-    res_tag = "1-0" if result == "attackers_win" else "0-1" if result == "defenders_win" else "1/2-1/2"
-    headers = [
-        f'[Variant "{rules}"]',
-        f'[Attackers "{att_name}"]',
-        f'[Defenders "{def_name}"]',
-        f'[Result "{res_tag}"]',
-    ]
-    body_parts = []
-    for i, m in enumerate(moves_list):
-        if i % 2 == 0:
-            body_parts.append(f"{i // 2 + 1}.")
-        body_parts.append(m)
-    body_parts.append(res_tag)
-    return "\n".join(headers) + "\n\n" + " ".join(body_parts)
-
+    return _store_format_moves_pgn(moves_list, rules, att_name, def_name, result)
 
 def save_game_record(
-    rules: str,
-    time_sec: int,
-    is_rated: bool,
-    att_id: int | None,
-    def_id: int | None,
-    att_name: str,
-    def_name: str,
-    att_elo: int | None,
-    def_elo: int | None,
-    result: str,
-    moves_list: list[str],
-    reason: str = "",
-    owner_id: int | None = None,
-    mode: str = "online",
-) -> str:
-    game_id = str(uuid.uuid4())[:10]
-    pgn = format_moves_pgn(moves_list, rules, att_name, def_name, result)
-    moves_str = " ".join(moves_list)
-    with get_db() as conn:
-        conn.execute(
-            """
-            INSERT INTO games (
-                id, rules, time_sec, is_rated,
-                owner_id, mode,
-                attackers_id, defenders_id,
-                attackers_name, defenders_name,
-                attackers_elo, defenders_elo,
-                result, reason, moves, pgn
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                game_id, rules, time_sec, 1 if is_rated else 0,
-                owner_id, mode,
-                att_id, def_id,
-                att_name, def_name,
-                att_elo, def_elo,
-                result, reason, moves_str, pgn,
-            ),
-        )
-        conn.commit()
-    return game_id
-
-
-_ensure_games_table()
+    user_id,
+    game_uid,
+    rules,
+    time_sec,
+    is_rated,
+    mode,
+    side,
+    opponent_name,
+    opponent_elo,
+    attackers_name,
+    defenders_name,
+    attackers_elo,
+    defenders_elo,
+    result,
+    reason,
+    moves_list,
+    pgn=None,
+):
+    return _store_save_game_record(
+        get_db,
+        user_id=user_id,
+        game_uid=game_uid,
+        rules=rules,
+        time_sec=time_sec,
+        is_rated=is_rated,
+        mode=mode,
+        side=side,
+        opponent_name=opponent_name,
+        opponent_elo=opponent_elo,
+        attackers_name=attackers_name,
+        defenders_name=defenders_name,
+        attackers_elo=attackers_elo,
+        defenders_elo=defenders_elo,
+        result=result,
+        reason=reason,
+        moves_list=moves_list,
+        pgn=pgn,
+    )
 
 def _ensure_games_columns():
-    with get_db() as conn:
-        cols = {r["name"] for r in conn.execute("PRAGMA table_info(games)").fetchall()}
-        if "owner_id" not in cols:
-            conn.execute("ALTER TABLE games ADD COLUMN owner_id INTEGER")
-        if "mode" not in cols:
-            conn.execute("ALTER TABLE games ADD COLUMN mode TEXT NOT NULL DEFAULT 'online'")
-        conn.commit()
-_ensure_games_columns()
-
-
-
+    return _store_ensure_games_columns(get_db)
 
 @app.route("/api/games", methods=["POST"])
 def api_save_game():
@@ -1754,142 +1023,10 @@ def spa_404_fallback(err):
 
 
 
-def _player_descriptor_for_sid(sid: str, fallback_side: str) -> dict:
-    uid = session.get("user_id")
-    if uid:
-        u = get_user_dict(uid)
-        if u:
-            return {
-                "user_id": u["id"],
-                "username": u["username"],
-                "elo": u.get("elo", 1200),
-                "sid": sid,
-            }
-    suffix = sid[-4:] if sid else "guest"
-    label = "Attackers" if fallback_side == "attackers" else "Defenders"
-    return {
-        "user_id": None,
-        "username": f"Guest ({label}-{suffix})",
-        "elo": 1200,
-        "sid": sid,
-    }
 
 
-@socketio.on("create_friend_room")
-def on_create_friend_room(data):
-    payload = data or {}
-    rules = str(payload.get("rules") or "copenhagen")
-    time_sec = max(0, int(payload.get("time_sec") or 0))
-    creator_side = payload.get("side")
-    if creator_side not in ("attackers", "defenders", "random"):
-        creator_side = "random"
-    custom_rules = payload.get("custom_rules")
-
-    code = uuid.uuid4().hex[:8]
-    friend_invites[code] = {
-        "code": code,
-        "rules": rules,
-        "time_sec": time_sec,
-        "custom_rules": custom_rules if rules == "custom" else None,
-        "creator_side": creator_side,
-        "creator_sid": request.sid,
-        "creator_user_id": session.get("user_id"),
-        "room_id": None,
-        "created_at": time.time(),
-    }
-    emit("friend_room_created", {"code": code, "rules": rules, "time_sec": time_sec})
 
 
-@socketio.on("join_friend_room")
-def on_join_friend_room(data):
-    code = str((data or {}).get("code") or "").strip()
-    invite = friend_invites.get(code)
-    if not invite:
-        emit("match_error", {"error": "Friend invite link is invalid or expired."})
-        return
-
-    joiner_sid = request.sid
-    creator_sid = invite["creator_sid"]
-
-    if invite.get("room_id") and invite["room_id"] in games:
-        game = games[invite["room_id"]]
-        if joiner_sid == game["attackers"]["sid"]:
-            side = "attackers"
-        elif joiner_sid == game["defenders"]["sid"]:
-            side = "defenders"
-        else:
-            emit("match_error", {"error": "This friend match has already started."})
-            return
-        emit(
-            "match_found",
-            {
-                "roomId": game["room_id"],
-                "rules": game["rules"],
-                "rated": False,
-                "side": side,
-                "players": {
-                    "attackers": {k: v for k, v in game["attackers"].items() if k != "sid"},
-                    "defenders": {k: v for k, v in game["defenders"].items() if k != "sid"},
-                },
-                "state": game["state"],
-                "moves": game["moves"],
-            },
-        )
-        return
-
-    if joiner_sid == creator_sid:
-        emit("waiting_for_friend", {"code": code})
-        return
-
-    creator_side = invite["creator_side"]
-    if creator_side == "random":
-        creator_side = random.choice(["attackers", "defenders"])
-    joiner_side = "defenders" if creator_side == "attackers" else "attackers"
-
-    creator_player = _player_descriptor_for_sid(creator_sid, creator_side)
-    joiner_player = _player_descriptor_for_sid(joiner_sid, joiner_side)
-
-    att_player = creator_player if creator_side == "attackers" else joiner_player
-    def_player = creator_player if creator_side == "defenders" else joiner_player
-
-    rules = invite["rules"]
-    custom_rules = invite.get("custom_rules")
-    room_id = str(uuid.uuid4())[:8]
-    initial_state = parse_engine_state([], rules=rules, custom_rules=custom_rules, depth=None)
-
-    games[room_id] = {
-        "room_id": room_id,
-        "rules": rules,
-        "custom_rules": custom_rules,
-        "rated": False,
-        "mode": "friend",
-        "time_sec": invite["time_sec"],
-        "moves": [],
-        "state": initial_state,
-        "attackers": att_player,
-        "defenders": def_player,
-        "finished": False,
-        "takeback_from": None,
-    }
-    invite["room_id"] = room_id
-
-    sid_to_room[att_player["sid"]] = room_id
-    sid_to_room[def_player["sid"]] = room_id
-
-    players_payload = {
-        "attackers": {k: v for k, v in att_player.items() if k != "sid"},
-        "defenders": {k: v for k, v in def_player.items() if k != "sid"},
-    }
-    base_payload = {
-        "roomId": room_id,
-        "rules": rules,
-        "rated": False,
-        "players": players_payload,
-        "state": initial_state,
-        "moves": [],
-    }
-    socketio.emit("match_found", {**base_payload, "side": "attackers"}, to=att_player["sid"])
-    socketio.emit("match_found", {**base_payload, "side": "defenders"}, to=def_player["sid"])
 
 
 if __name__ == "__main__":
@@ -1899,56 +1036,7 @@ if __name__ == "__main__":
 user_id_to_sid = {}
 
 
-@socketio.on("register_user")
-def on_register_user():
-    uid = session.get("user_id")
-    if uid:
-        user_id_to_sid[uid] = request.sid
 
 
-@socketio.on("challenge_friend")
-def on_challenge_friend(data):
-    uid = session.get("user_id")
-    if not uid:
-        return emit("error_msg", {"message": "Sign in to challenge a friend."})
-    friend_id = data.get("friendId")
-    rules = data.get("rules", "fetlar")
-    time_sec = int(data.get("timeSec", 300))
-    is_rated = bool(data.get("rated", False))
-    target_sid = user_id_to_sid.get(friend_id)
-    if not target_sid:
-        return emit("error_msg", {"message": "Friend is currently offline."})
-    me = get_user_dict(uid)
-    emit(
-        "friend_challenge_received",
-        {
-            "fromId": uid,
-            "fromUsername": me["username"] if me else "Player",
-            "fromElo": me["elo"] if me else 1200,
-            "rules": rules,
-            "timeSec": time_sec,
-            "rated": is_rated,
-        },
-        to=target_sid,
-    )
 
 
-@socketio.on("accept_friend_challenge")
-def on_accept_friend_challenge(data):
-    uid = session.get("user_id")
-    if not uid:
-        return
-    challenger_id = data.get("fromId")
-    rules = data.get("rules", "fetlar")
-    time_sec = int(data.get("timeSec", 300))
-    is_rated = bool(data.get("rated", False))
-    challenger_sid = user_id_to_sid.get(challenger_id)
-    if not challenger_sid:
-        return emit("error_msg", {"message": "Challenger is no longer online."})
-    c_user = get_user_dict(challenger_id)
-    m_user = get_user_dict(uid)
-    if not c_user or not m_user:
-        return
-    att = {"sid": challenger_sid, "user_id": challenger_id, "username": c_user["username"], "elo": get_user_rating(challenger_id, time_sec)}
-    dfn = {"sid": request.sid, "user_id": uid, "username": m_user["username"], "elo": get_user_rating(uid, time_sec)}
-    start_online_game(att, dfn, rules=rules, is_rated=is_rated, time_sec=time_sec)
