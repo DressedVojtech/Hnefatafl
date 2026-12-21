@@ -24,6 +24,7 @@ TIME_CONTROLS = [0, 180, 300, 600]  # Unlimited, 3m, 5m, 10m
 
 waiting_queue: dict[tuple[str, bool, int], list[dict]] = {}
 games: dict[str, dict] = {}
+friend_invites: dict[str, dict] = {}
 sid_to_room: dict[str, str] = {}
 
 
@@ -1732,6 +1733,8 @@ def spa_game_review(sub=""):
 @app.route("/player")
 @app.route("/player/<path:sub>")
 @app.route("/profile")
+@app.route("/play")
+@app.route("/play/<path:sub>")
 @app.route("/game")
 def spa_app_routes(sub=""):
     return _serve_spa_index()
@@ -1748,6 +1751,145 @@ def spa_404_fallback(err):
     ):
         return (jsonify({"error": "Not found"}), 404) if req_path.startswith("/api/") else err
     return _serve_spa_index()
+
+
+
+def _player_descriptor_for_sid(sid: str, fallback_side: str) -> dict:
+    uid = session.get("user_id")
+    if uid:
+        u = get_user_dict(uid)
+        if u:
+            return {
+                "user_id": u["id"],
+                "username": u["username"],
+                "elo": u.get("elo", 1200),
+                "sid": sid,
+            }
+    suffix = sid[-4:] if sid else "guest"
+    label = "Attackers" if fallback_side == "attackers" else "Defenders"
+    return {
+        "user_id": None,
+        "username": f"Guest ({label}-{suffix})",
+        "elo": 1200,
+        "sid": sid,
+    }
+
+
+@socketio.on("create_friend_room")
+def on_create_friend_room(data):
+    payload = data or {}
+    rules = str(payload.get("rules") or "copenhagen")
+    time_sec = max(0, int(payload.get("time_sec") or 0))
+    creator_side = payload.get("side")
+    if creator_side not in ("attackers", "defenders", "random"):
+        creator_side = "random"
+    custom_rules = payload.get("custom_rules")
+
+    code = uuid.uuid4().hex[:8]
+    friend_invites[code] = {
+        "code": code,
+        "rules": rules,
+        "time_sec": time_sec,
+        "custom_rules": custom_rules if rules == "custom" else None,
+        "creator_side": creator_side,
+        "creator_sid": request.sid,
+        "creator_user_id": session.get("user_id"),
+        "room_id": None,
+        "created_at": time.time(),
+    }
+    emit("friend_room_created", {"code": code, "rules": rules, "time_sec": time_sec})
+
+
+@socketio.on("join_friend_room")
+def on_join_friend_room(data):
+    code = str((data or {}).get("code") or "").strip()
+    invite = friend_invites.get(code)
+    if not invite:
+        emit("match_error", {"error": "Friend invite link is invalid or expired."})
+        return
+
+    joiner_sid = request.sid
+    creator_sid = invite["creator_sid"]
+
+    if invite.get("room_id") and invite["room_id"] in games:
+        game = games[invite["room_id"]]
+        if joiner_sid == game["attackers"]["sid"]:
+            side = "attackers"
+        elif joiner_sid == game["defenders"]["sid"]:
+            side = "defenders"
+        else:
+            emit("match_error", {"error": "This friend match has already started."})
+            return
+        emit(
+            "match_found",
+            {
+                "roomId": game["room_id"],
+                "rules": game["rules"],
+                "rated": False,
+                "side": side,
+                "players": {
+                    "attackers": {k: v for k, v in game["attackers"].items() if k != "sid"},
+                    "defenders": {k: v for k, v in game["defenders"].items() if k != "sid"},
+                },
+                "state": game["state"],
+                "moves": game["moves"],
+            },
+        )
+        return
+
+    if joiner_sid == creator_sid:
+        emit("waiting_for_friend", {"code": code})
+        return
+
+    creator_side = invite["creator_side"]
+    if creator_side == "random":
+        creator_side = random.choice(["attackers", "defenders"])
+    joiner_side = "defenders" if creator_side == "attackers" else "attackers"
+
+    creator_player = _player_descriptor_for_sid(creator_sid, creator_side)
+    joiner_player = _player_descriptor_for_sid(joiner_sid, joiner_side)
+
+    att_player = creator_player if creator_side == "attackers" else joiner_player
+    def_player = creator_player if creator_side == "defenders" else joiner_player
+
+    rules = invite["rules"]
+    custom_rules = invite.get("custom_rules")
+    room_id = str(uuid.uuid4())[:8]
+    initial_state = parse_engine_state([], rules=rules, custom_rules=custom_rules, depth=None)
+
+    games[room_id] = {
+        "room_id": room_id,
+        "rules": rules,
+        "custom_rules": custom_rules,
+        "rated": False,
+        "mode": "friend",
+        "time_sec": invite["time_sec"],
+        "moves": [],
+        "state": initial_state,
+        "attackers": att_player,
+        "defenders": def_player,
+        "finished": False,
+        "takeback_from": None,
+    }
+    invite["room_id"] = room_id
+
+    sid_to_room[att_player["sid"]] = room_id
+    sid_to_room[def_player["sid"]] = room_id
+
+    players_payload = {
+        "attackers": {k: v for k, v in att_player.items() if k != "sid"},
+        "defenders": {k: v for k, v in def_player.items() if k != "sid"},
+    }
+    base_payload = {
+        "roomId": room_id,
+        "rules": rules,
+        "rated": False,
+        "players": players_payload,
+        "state": initial_state,
+        "moves": [],
+    }
+    socketio.emit("match_found", {**base_payload, "side": "attackers"}, to=att_player["sid"])
+    socketio.emit("match_found", {**base_payload, "side": "defenders"}, to=def_player["sid"])
 
 
 if __name__ == "__main__":
