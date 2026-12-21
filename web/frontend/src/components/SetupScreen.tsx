@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { RULES_INFO } from "../data/rulesInfo";
 import type { CustomRules, GameConfig, GameMode, RuleVariant } from "../types/game";
 import type { PlaySub } from "./AppSidebar";
@@ -7,8 +7,11 @@ import { CustomRulesForm } from "./CustomRulesForm";
 interface Props {
   category: PlaySub;
   isLoggedIn: boolean;
-  onStart: (config: GameConfig) => void;
+  onStart: (config: GameConfig) => void;  onCreateFriendInvite?: (opts: { config: GameConfig; side: SideChoice }) => void;
+  friendInviteUrl?: string | null;
+  friendWaiting?: boolean;
 }
+
 
 const DEFAULT_CUSTOM: CustomRules = {
   boardSize: 11,
@@ -35,7 +38,7 @@ function eloToBotParams(elo: number): { depth: number; noise: number; label: str
   return { depth: 5, noise: 0, label: "Max Engine" };
 }
 
-export function SetupScreen({ category, isLoggedIn, onStart }: Props) {
+export function SetupScreen({ category, isLoggedIn, onStart, onCreateFriendInvite, friendInviteUrl, friendWaiting}: Props) {
   const [botSide, setBotSide] = useState<SideChoice>("random");
   const [rules, setRules] = useState<RuleVariant>("copenhagen");
   const [timeSec, setTimeSec] = useState(300);
@@ -44,6 +47,7 @@ export function SetupScreen({ category, isLoggedIn, onStart }: Props) {
   const [rated, setRated] = useState(false);
   const [customRules, setCustomRules] = useState<CustomRules>(DEFAULT_CUSTOM);
   const [copiedInvite, setCopiedInvite] = useState(false);
+    const [inviteModalOpen, setInviteModalOpen] = useState(false);
 
   const effectiveRules: RuleVariant =
     category === "online" && rules === "custom" ? "copenhagen" : rules;
@@ -70,7 +74,20 @@ export function SetupScreen({ category, isLoggedIn, onStart }: Props) {
       : RULES_INFO[effectiveRules].bullets;
 
   const handleLaunch = () => {
-    let mode: GameMode = "human-vs-bot-def";
+    if (category === "friend") {
+        const cfg: GameConfig = {
+          mode: "friend",
+          rules: effectiveRules,
+          timeSec,
+          depth,
+          noise,
+          rated: isLoggedIn ? rated : false,
+          customRules: effectiveRules === "custom" ? customRules : null,
+        };
+        onCreateFriendInvite?.({ config: cfg, side: botSide });
+        return;
+      }
+      let mode: GameMode = "human-vs-bot-def";
     if (category === "online") {
       mode = "online-random";
     } else if (category === "bot") {
@@ -262,6 +279,89 @@ export function SetupScreen({ category, isLoggedIn, onStart }: Props) {
           </div>
         </div>
       </div>
-    </section>
+    
+        {inviteModalOpen && friendInviteUrl && category === "friend" && (
+          <div
+            className="friend-invite-modal"
+            onClick={() => setInviteModalOpen(false)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              background: "rgba(0, 0, 0, 0.7)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: 16,
+              zIndex: 1000,
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: "100%",
+                maxWidth: 460,
+                background: "#262320",
+                border: "1px solid #4d7c0f",
+                borderRadius: 12,
+                padding: 20,
+                display: "flex",
+                flexDirection: "column",
+                gap: 12,
+                boxShadow: "0 18px 40px rgba(0, 0, 0, 0.55)",
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <h2 style={{ margin: 0, fontSize: 18 }}>Invite Friend to Match</h2>
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ padding: "4px 10px" }}
+                  onClick={() => setInviteModalOpen(false)}
+                >
+                  ✕
+                </button>
+              </div>
+              <p style={{ margin: 0, fontSize: 13, color: "#a8a29e" }}>
+                {friendWaiting
+                  ? "Copy this link and send it to your friend. The game starts automatically for both of you as soon as they open it."
+                  : "Friend joined! Starting game..."}
+              </p>
+              <div style={{ display: "flex", gap: 8 }}>
+                <input
+                  type="text"
+                  readOnly
+                  value={friendInviteUrl}
+                  onFocus={(e) => e.currentTarget.select()}
+                  style={{ flex: 1, minWidth: 0, fontSize: 12, padding: "8px 10px" }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={async () => {
+                    try {
+                      if (navigator.clipboard && window.isSecureContext) {
+                        await navigator.clipboard.writeText(friendInviteUrl);
+                      } else {
+                        const ta = document.createElement("textarea");
+                        ta.value = friendInviteUrl;
+                        document.body.appendChild(ta);
+                        ta.select();
+                        document.execCommand("copy");
+                        document.body.removeChild(ta);
+                      }
+                      setCopiedInvite(true);
+                      setTimeout(() => setCopiedInvite(false), 2000);
+                    } catch {
+                      setCopiedInvite(false);
+                    }
+                  }}
+                >
+                  {copiedInvite ? "Copied!" : "Copy Link"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+</section>
   );
 }

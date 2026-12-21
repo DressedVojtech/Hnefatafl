@@ -5,7 +5,7 @@ export type GameMode =
   | "human-vs-bot-att"
   | "bot-vs-bot"
   | "human-vs-human"
-  | "online-random";
+  | "online-random" | "friend";
 
 export type RuleVariant =
   | "copenhagen"
