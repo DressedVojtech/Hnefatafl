@@ -17,7 +17,7 @@ import { Sidebar } from "./components/Sidebar/Sidebar";
 import { useBoardArrows } from "./hooks/useBoardArrows";
 import { useGameClock } from "./hooks/useGameClock";
 import { useRouter } from "./hooks/useRouter";
-import { useSocket, type IncomingFriendChallenge } from "./hooks/useSocket";
+import { useSocket } from "./hooks/useSocket";
 import type { CustomRules, GameConfig, GameState, PlayerInfo, RuleVariant, Side } from "./types/game";
 import { classifyMoves } from "./utils/moveClassifier";
 import { analyzeReviewTheory } from "./utils/reviewTheory";
@@ -167,10 +167,6 @@ export function App() {
   const [isOnline, setIsOnline] = useState(false);
   const [myOnlineSide, setMyOnlineSide] = useState<Side | null>(null);
   const [onlinePlayers, setOnlinePlayers] = useState<{ attackers: PlayerInfo; defenders: PlayerInfo } | null>(null);
-  const [friendInviteUrl, setFriendInviteUrl] = useState<string | null>(null);
-  const [friendWaiting, setFriendWaiting] = useState(false);
-  const [incomingChallenge, setIncomingChallenge] = useState<IncomingFriendChallenge | null>(null);
-  const [friendStatusMsg, setFriendStatusMsg] = useState<string | null>(null);
 
   const configRef = useRef<GameConfig | null>(config);
   const movesRef = useRef<string[]>(moves);
@@ -359,7 +355,7 @@ export function App() {
             guestSide = mySide;
             const opp = mySide === "attackers" ? op.defenders : op.attackers;
             opponentName = opp.username;
-            opponentElo = opp.elo ?? 1200;
+            opponentElo = opp.elo;
             affectsElo = true;
           } else if (cfg.mode === "bot-vs-bot") {
             attackersName = `Bot (${botElo})`;
@@ -447,17 +443,12 @@ export function App() {
   const socket = useSocket({
     onWaiting: () => setLoadingText("Searching for an opponent with closest ELO..."),
     onError: (msg) => {
-      setFriendStatusMsg(msg);
-
       setLoadingText(null);
       alert(msg);
       setScreen("setup");
     },
     onMatchFound: (data) => {
       setLoadingText(null);
-      setFriendWaiting(false);
-      setFriendInviteUrl(null);
-      setScreen("game");
       setIsOnline(true);
       setMyOnlineSide(data.side);
       setOnlinePlayers(data.players);
@@ -482,25 +473,6 @@ export function App() {
       if (data.state.result === "attackers_win") finishGame("Attackers Win!", "The King has been captured.");
       else if (data.state.result === "defenders_win") finishGame("Defenders Win!", "The King has escaped.");
       else if (data.state.result === "draw" || data.state.result === "gameover") finishGame("Game Over", "The match has ended.");
-    },
-        onFriendRoomCreated: (data) => {
-      const url = `${window.location.origin}/play/${encodeURIComponent(data.code)}`;
-      setFriendInviteUrl(url);
-      setFriendWaiting(true);
-      setLoadingText(null);
-      window.history.replaceState({}, "", `/play/${encodeURIComponent(data.code)}`);
-    },
-    onWaitingForFriend: (data) => {
-      const url = `${window.location.origin}/play/${encodeURIComponent(data.code)}`;
-      setFriendInviteUrl(url);
-      setFriendWaiting(true);
-      setLoadingText(null);
-    },
-onFriendChallengeReceived: (data) => {
-      setIncomingChallenge(data);
-    },
-    onFriendChallengeDeclined: (data) => {
-      setFriendStatusMsg(data?.message ?? "Friend declined the invite.");
     },
     onGameOver: (data) => {
       finishGame(data.winner === "attackers" ? "Attackers Win!" : "Defenders Win!", data.reason);
@@ -855,7 +827,8 @@ onFriendChallengeReceived: (data) => {
           token={verifyToken}
           onVerified={(u) => setUser(u)}
           onContinue={() => {
-setVerifyToken(null);
+            window.history.replaceState({}, "", "/");
+            setVerifyToken(null);
             setScreen("setup");
           }}
         />
@@ -871,27 +844,7 @@ setVerifyToken(null);
           onFriendsCountChange={setIncomingFriendsCount}
         />
       ) : screen === "setup" || !config ? (
-        <SetupScreen category={playSub} isLoggedIn={Boolean(user)} onStart={handleStart} 
-          friendInviteUrl={friendInviteUrl}
-          friendWaiting={friendWaiting}
-          friendStatusMsg={friendStatusMsg}
-          onChallengeFriend={({ friendId, rules, timeSec, rated }) => {
-            setFriendStatusMsg(null);
-            socket.challengeFriend({ friendId, rules, timeSec, rated });
-          }}
-          onCreateFriendInvite={({ config: cfg, side }) => {
-            setIsOnline(false);
-            setConfig(cfg);
-            setFriendWaiting(true);
-            setLoadingText("Creating invite link...");
-            socket.createFriendRoom({
-              rules: cfg.rules,
-              time_sec: cfg.timeSec,
-              side,
-              custom_rules: cfg.customRules,
-            });
-          }}
-        />
+        <SetupScreen category={playSub} isLoggedIn={Boolean(user)} onStart={handleStart} />
       ) : (
         <section className="app">
           <main className="board-area">
@@ -1033,7 +986,7 @@ setVerifyToken(null);
                   lastMove={lastMove}
                   selectedSquare={selectedSquare}
                   premove={premove}
-                  reviewBestMove={displayState.bestMove ?? null}
+                  reviewBestMove={displayState.bestMove}
                   userArrows={arrows}
                   isReviewMode={isReviewMode}
                   squareBadge={
@@ -1163,59 +1116,6 @@ setVerifyToken(null);
       <LoadingOverlay visible={Boolean(loadingText)} text={loadingText ?? ""} />
       <AuthModal visible={authOpen} onClose={() => setAuthOpen(false)} onSuccess={setUser} />
       
-      {incomingChallenge && (
-              <div
-                className="friend-challenge-toast"
-                style={{
-                  position: "fixed",
-                  right: 20,
-                  bottom: 20,
-                  width: 320,
-                  maxWidth: "calc(100vw - 32px)",
-                  background: "#262320",
-                  border: "1px solid #84cc16",
-                  borderRadius: 12,
-                  padding: 16,
-                  boxShadow: "0 14px 36px rgba(0, 0, 0, 0.6)",
-                  zIndex: 1200,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 10,
-                }}
-              >
-                <div style={{ fontWeight: 700, fontSize: 14 }}>
-                  Match invite from {incomingChallenge.fromUsername}
-                </div>
-                <div style={{ fontSize: 12, color: "#a8a29e" }}>
-                  {incomingChallenge.rules} · {incomingChallenge.timeSec ? `${Math.round(incomingChallenge.timeSec / 60)} min` : "Unlimited"}
-                  {incomingChallenge.rated ? " · Rated" : " · Casual"}
-                </div>
-                <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => { socket.declineFriendChallenge(incomingChallenge.fromId); setIncomingChallenge(null); }}
-                  >
-                    Decline
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => {
-                      socket.acceptFriendChallenge({
-                        fromId: incomingChallenge.fromId,
-                        rules: incomingChallenge.rules,
-                        timeSec: incomingChallenge.timeSec,
-                        rated: incomingChallenge.rated,
-                      });
-                      setIncomingChallenge(null);
-                    }}
-                  >
-                    Accept
-                  </button>
-                </div>
-              </div>
-            )}
     </>
   );
 }

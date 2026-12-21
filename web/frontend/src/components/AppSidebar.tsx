@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { SidebarAccordion, NavCategory } from "./SidebarAccordion";
 
 export type NavSection = "play" | "profile" | "history";
-export type PlaySub = "online" | "bot" | "invite" | "friend" | "local" | "bvb";
+export type PlaySub = "online" | "bot" | "local" | "bvb";
 export type ProfileSub = "elo" | "history" | "friends" | "password";
 
 interface Props {
@@ -54,9 +54,7 @@ export function AppSidebar({
         items: [
           { id: "online", label: "Play Online" },
           { id: "bot", label: "Play vs Bot" },
-          { id: "invite", label: "Create Link" },
-          { id: "invite", label: "Create Link" },
-          { id: "friend", label: "Play with a Friend" },
+          { id: "friend", label: "Play with Friend" },
           { id: "local", label: "Local 2 Players" },
           { id: "bvb", label: "Bot vs Bot" },
         ],

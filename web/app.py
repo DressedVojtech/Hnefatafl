@@ -1952,11 +1952,3 @@ def on_accept_friend_challenge(data):
     att = {"sid": challenger_sid, "user_id": challenger_id, "username": c_user["username"], "elo": get_user_rating(challenger_id, time_sec)}
     dfn = {"sid": request.sid, "user_id": uid, "username": m_user["username"], "elo": get_user_rating(uid, time_sec)}
     start_online_game(att, dfn, rules=rules, is_rated=is_rated, time_sec=time_sec)
-
-
-@socketio.on("decline_friend_challenge")
-def on_decline_friend_challenge(data):
-    from_id = (data or {}).get("fromId")
-    challenger_sid = user_id_to_sid.get(from_id)
-    if challenger_sid:
-        emit("friend_challenge_declined", {"message": "Friend declined the invite."}, to=challenger_sid)

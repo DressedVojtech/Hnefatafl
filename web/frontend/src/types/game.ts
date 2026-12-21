@@ -1,40 +1,38 @@
+export type Side = "attackers" | "defenders";
+
+export type GameMode =
+  | "human-vs-bot-def"
+  | "human-vs-bot-att"
+  | "bot-vs-bot"
+  | "human-vs-human"
+  | "online-random";
+
 export type RuleVariant =
   | "copenhagen"
   | "fetlar"
-  | "brandubh"
-  | "ardri"
+  | "edge_escape"
+  | "tawlbwrdd"
   | "tablut"
   | "ashton_tablut"
-  | "tawlbwrdd"
-  | "edge_escape"
+  | "brandubh"
   | "custom";
 
-export type Side = "attackers" | "defenders";
-
-export type GameResult = "ongoing" | "attackers_win" | "defenders_win" | "draw" | "gameover";
-
-export type GameMode =
-  | "human-vs-bot-att"
-  | "human-vs-bot-def"
-  | "human-vs-human"
-  | "local-2p"
-  | "bot-vs-bot"
-  | "online-random"
-  | "invite"
-  | "friend";
+export type GameResult =
+  | "ongoing"
+  | "attackers_win"
+  | "defenders_win"
+  | "draw"
+  | "gameover";
 
 export interface CustomRules {
-  boardSize: number;
+  boardSize: 7 | 9 | 11;
   kingCanEscapeToCorners: boolean;
-  kingCanAssistCapture: boolean;
   fourSideKingCapture: boolean;
+  kingCanAssistCapture: boolean;
   hostileThrone: boolean;
   throneHostileToKing: boolean;
   shieldWallCaptures: boolean;
   exitFortWins: boolean;
-  shieldwallEnabled?: boolean;
-  edgeFortressEnabled?: boolean;
-  berserkEnabled?: boolean;
 }
 
 export interface GameConfig {
@@ -48,39 +46,24 @@ export interface GameConfig {
 }
 
 export interface PlayerInfo {
-  userId?: number | null;
   username: string;
-  elo?: number | null;
-  rating?: number | null;
+  elo: number;
 }
 
 export interface GameState {
   board: string[][];
-  size: number;
-  turn: Side;
   sideToMove: Side;
-  moveCount: number;
-  status: "playing" | "attackers_win" | "defenders_win" | "draw";
-  result: GameResult;
   legalMoves: string[];
-  lastMove?: string | null;
   evalScore: number;
   bestMove: string | null;
   pv: string[];
-}
-
-export interface ReviewMoveAnalysis {
-  ply: number;
-  move: string;
-  side: Side;
-  evalBefore: number;
-  evalAfter: number;
-  bestMove: string | null;
-  classification?: string;
+  nodes: number;
+  timeMs: number;
+  result: GameResult;
 }
 
 export interface ReviewResponse {
-  moves: ReviewMoveAnalysis[];
   positions: GameState[];
-  summary?: Record<string, unknown>;
+  depth: number;
+  rules: RuleVariant;
 }

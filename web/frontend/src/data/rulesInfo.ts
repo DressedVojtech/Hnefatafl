@@ -14,64 +14,67 @@ export const RULES_INFO: Record<Exclude<RuleVariant, "custom">, RuleInfo> = {
       "Attackers win by surrounding the King on all four orthogonal sides.",
       "Regular pieces are captured by sandwiching them between two hostile pieces, a corner, or the empty throne.",
       "The King may assist in capturing attackers.",
-      "Only the King may stop on the throne or corner squares (pieces may pass over an empty throne).",
-    ],
+      "Only the King may stop on the throne or corner squares (pieces may pass over an empty throne)."
+    ]
   },
   fetlar: {
-    title: "Fetlar / Hnefatafl (11×11)",
+    title: "Fetlar Hnefatafl (11×11)",
     bullets: [
-      "Classic tournament ruleset with armed King and corner escape.",
-      "Defenders win when the King reaches any corner square.",
-      "Attackers win by capturing the King on all four sides (or three sides plus the throne).",
-      "Shieldwall captures on the board edge apply in standard play.",
-    ],
+      "Attackers (24 black) move first; Defenders (12 white + King) start in the center.",
+      "Defenders win when the King reaches any of the four corner squares.",
+      "Attackers win by surrounding the King on all four sides.",
+      "The King is unarmed and cannot assist in capturing attackers.",
+      "Empty throne and corners are hostile and help capture regular pieces."
+    ]
   },
-  brandubh: {
-    title: "Brandubh (7×7)",
+  edge_escape: {
+    title: "Edge Escape Hnefatafl (11×11)",
     bullets: [
-      "Compact Irish variant on a 7×7 board.",
-      "Defenders win by escaping to any corner square.",
-      "Attackers surround and capture the King to win.",
-    ],
-  },
-  ardri: {
-    title: "Ard Ri (7×7)",
-    bullets: [
-      "Traditional 7×7 variant closely related to Brandubh.",
-      "Defenders win when the King reaches a corner square.",
-      "Attackers win by capturing the King orthogonally.",
-    ],
-  },
-  tablut: {
-    title: "Tablut (9×9)",
-    bullets: [
-      "Sámi/Swedish variant played on a 9×9 board.",
-      "Defenders win by reaching any edge or corner square according to variant rules.",
-      "Attackers capture the King by surrounding him on all four sides.",
-    ],
-  },
-  ashton_tablut: {
-    title: "Ashton Tablut (9×9)",
-    bullets: [
-      "Reconstructed 9×9 Tablut ruleset from Carl Linnaeus's notes.",
-      "Defenders win when the King reaches any edge square.",
-      "Attackers capture the King on four sides (or three sides against the throne).",
-    ],
+      "Attackers (24 black) move first; Defenders (12 white + King) defend the center.",
+      "Defenders win as soon as the King reaches ANY edge square of the board.",
+      "Attackers win by surrounding the King on all four sides.",
+      "The King may assist in capturing attackers.",
+      "Empty throne and corners are hostile for captures."
+    ]
   },
   tawlbwrdd: {
     title: "Tawlbwrdd (11×11)",
     bullets: [
-      "Welsh variant on an 11×11 board.",
-      "Defenders aim to escape to the corners while Attackers seek to capture the King.",
-      "Standard custodial captures apply between hostile pieces and special squares.",
-    ],
+      "Traditional Welsh variant: 24 Attackers (black) vs 12 Defenders (white) + King.",
+      "Attackers form triangular camps on the sides.",
+      "Defenders win when the King reaches ANY edge square of the board.",
+      "Attackers win by surrounding the King on all four orthogonal sides.",
+      "The King may assist in capturing attackers; empty throne and corners are hostile."
+    ]
   },
-  edge_escape: {
-    title: "Edge Escape",
+  tablut: {
+    title: "Tablut (9×9)",
     bullets: [
-      "Defenders win when the King reaches any outer edge square, not only the four corners.",
-      "Attackers win by capturing the King.",
-      "Standard custodial captures apply.",
-    ],
+      "Classic Sámi variant: 16 Attackers (black) vs 8 Defenders (white) + King.",
+      "Defenders win when the King reaches ANY edge square of the board.",
+      "King is captured on 2 sides (sandwich) outside the throne area, or on 4 sides on/next to the throne.",
+      "The King is unarmed and cannot assist in capturing attackers.",
+      "Empty throne and corners are hostile for regular captures."
+    ]
   },
+  ashton_tablut: {
+    title: "Ashton Tablut (9×9)",
+    bullets: [
+      "Balanced tournament Tablut: 16 Attackers (black) vs 8 Defenders (white) + King.",
+      "Defenders win when the King escapes to any of the four corner squares.",
+      "Attackers win by surrounding the King on all four orthogonal sides.",
+      "The King may assist in capturing attackers.",
+      "Empty throne and corners are hostile for regular captures."
+    ]
+  },
+  brandubh: {
+    title: "Brandubh (7×7)",
+    bullets: [
+      "Fast Irish variant: 8 Attackers (black) vs 4 Defenders (white) + King.",
+      "Defenders win when the King escapes to any of the four corner squares.",
+      "King is captured on 2 sides (sandwich) outside the throne area, or on 4 sides on/next to the throne.",
+      "The King may assist in capturing attackers.",
+      "Only the King may stop on the throne or corners (empty throne is hostile)."
+    ]
+  }
 };
