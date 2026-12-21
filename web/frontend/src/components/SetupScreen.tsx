@@ -32,6 +32,11 @@ const DEFAULT_CUSTOM: CustomRules = {
   boardSize: 11,
   kingCanEscapeToCorners: true,
   kingCanAssistCapture: true,
+  fourSideKingCapture: false,
+  hostileThrone: true,
+  throneHostileToKing: true,
+  shieldWallCaptures: false,
+  exitFortWins: false,
   shieldwallEnabled: false,
   edgeFortressEnabled: false,
   berserkEnabled: false,
@@ -276,7 +281,9 @@ export function SetupScreen({
                   <option value="brandubh">Brandubh (7×7)</option>
                   <option value="ardri">Ard Ri (7×7)</option>
                   <option value="tablut">Tablut (9×9)</option>
+                  <option value="ashton_tablut">Ashton Tablut (9×9)</option>
                   <option value="tawlbwrdd">Tawlbwrdd (11×11)</option>
+                  <option value="edge_escape">Edge Escape</option>
                   <option value="custom">Custom Ruleset...</option>
                 </select>
               </label>

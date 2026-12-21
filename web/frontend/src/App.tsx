@@ -1033,7 +1033,7 @@ setVerifyToken(null);
                   lastMove={lastMove}
                   selectedSquare={selectedSquare}
                   premove={premove}
-                  reviewBestMove={displayState.bestMove}
+                  reviewBestMove={displayState.bestMove ?? null}
                   userArrows={arrows}
                   isReviewMode={isReviewMode}
                   squareBadge={

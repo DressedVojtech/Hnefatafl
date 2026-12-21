@@ -4,6 +4,7 @@ export type RuleVariant =
   | "brandubh"
   | "ardri"
   | "tablut"
+  | "ashton_tablut"
   | "tawlbwrdd"
   | "edge_escape"
   | "custom";
@@ -64,7 +65,7 @@ export interface GameState {
   legalMoves: string[];
   lastMove?: string | null;
   evalScore: number;
-  bestMove?: string | null;
+  bestMove: string | null;
   pv: string[];
 }
 
@@ -74,7 +75,7 @@ export interface ReviewMoveAnalysis {
   side: Side;
   evalBefore: number;
   evalAfter: number;
-  bestMove?: string | null;
+  bestMove: string | null;
   classification?: string;
 }
 
