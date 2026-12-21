@@ -32,7 +32,6 @@ const DEFAULT_CUSTOM: CustomRules = {
   boardSize: 11,
   kingCanEscapeToCorners: true,
   kingCanAssistCapture: true,
-  anvilCaptureEnabled: false,
   shieldwallEnabled: false,
   edgeFortressEnabled: false,
   berserkEnabled: false,

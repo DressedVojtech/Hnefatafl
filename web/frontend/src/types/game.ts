@@ -1,38 +1,30 @@
-export type Side = "attackers" | "defenders";
-
-export type GameMode =
-  | "human-vs-bot-def"
-  | "human-vs-bot-att"
-  | "bot-vs-bot"
-  | "human-vs-human"
-  | "online-random" | "friend" | "invite";
-
 export type RuleVariant =
   | "copenhagen"
   | "fetlar"
-  | "edge_escape"
-  | "tawlbwrdd"
-  | "tablut"
-  | "ashton_tablut"
   | "brandubh"
+  | "ardri"
+  | "tablut"
+  | "tawlbwrdd"
   | "custom";
 
-export type GameResult =
-  | "ongoing"
-  | "attackers_win"
-  | "defenders_win"
-  | "draw"
-  | "gameover";
+export type Side = "attackers" | "defenders";
+
+export type GameMode =
+  | "human-vs-bot-att"
+  | "human-vs-bot-def"
+  | "local-2p"
+  | "bot-vs-bot"
+  | "online-random"
+  | "invite"
+  | "friend";
 
 export interface CustomRules {
-  boardSize: 7 | 9 | 11;
+  boardSize: number;
   kingCanEscapeToCorners: boolean;
-  fourSideKingCapture: boolean;
   kingCanAssistCapture: boolean;
-  hostileThrone: boolean;
-  throneHostileToKing: boolean;
-  shieldWallCaptures: boolean;
-  exitFortWins: boolean;
+  shieldwallEnabled: boolean;
+  edgeFortressEnabled: boolean;
+  berserkEnabled: boolean;
 }
 
 export interface GameConfig {
@@ -46,24 +38,18 @@ export interface GameConfig {
 }
 
 export interface PlayerInfo {
+  userId?: number | null;
   username: string;
-  elo: number;
+  elo?: number | null;
+  rating?: number | null;
 }
 
 export interface GameState {
-  board: string[][];
-  sideToMove: Side;
-  legalMoves: string[];
-  evalScore: number;
-  bestMove: string | null;
-  pv: string[];
-  nodes: number;
-  timeMs: number;
-  result: GameResult;
-}
-
-export interface ReviewResponse {
-  positions: GameState[];
-  depth: number;
-  rules: RuleVariant;
+  board: number[][];
+  size: number;
+  turn: Side;
+  moveCount: number;
+  status: "playing" | "attackers_win" | "defenders_win" | "draw";
+  legalMoves?: string[];
+  lastMove?: string | null;
 }
