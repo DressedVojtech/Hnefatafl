@@ -10,6 +10,8 @@ interface Props {
   onStart: (config: GameConfig) => void;  onCreateFriendInvite?: (opts: { config: GameConfig; side: SideChoice }) => void;
   friendInviteUrl?: string | null;
   friendWaiting?: boolean;
+  onChallengeFriend?: (opts: { friendId: number; rules: RuleVariant; timeSec: number; rated: boolean }) => void;
+  friendStatusMsg?: string | null;
 }
 
 
@@ -38,7 +40,7 @@ function eloToBotParams(elo: number): { depth: number; noise: number; label: str
   return { depth: 5, noise: 0, label: "Max Engine" };
 }
 
-export function SetupScreen({ category, isLoggedIn, onStart, onCreateFriendInvite, friendInviteUrl, friendWaiting}: Props) {
+export function SetupScreen({ category, isLoggedIn, onStart, onCreateFriendInvite, friendInviteUrl, friendWaiting, onChallengeFriend, friendStatusMsg }: Props) {
   const [botSide, setBotSide] = useState<SideChoice>("random");
   const [rules, setRules] = useState<RuleVariant>("copenhagen");
   const [timeSec, setTimeSec] = useState(300);
@@ -47,9 +49,29 @@ export function SetupScreen({ category, isLoggedIn, onStart, onCreateFriendInvit
   const [rated, setRated] = useState(false);
   const [customRules, setCustomRules] = useState<CustomRules>(DEFAULT_CUSTOM);
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const [friends, setFriends] = useState<Array<{ id: number; username: string; elo?: number }>>([]);
+  const [selectedFriendId, setSelectedFriendId] = useState<number | "">("");
     const [inviteModalOpen, setInviteModalOpen] = useState(false);
 
-  const effectiveRules: RuleVariant =
+    useEffect(() => {
+    if (category !== "friend" || !isLoggedIn) return;
+    let active = true;
+    fetch("/api/friends", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data?.friends) return;
+        setFriends(data.friends);
+        if (data.friends.length > 0) {
+          setSelectedFriendId((prev) => (prev === "" ? data.friends[0].id : prev));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [category, isLoggedIn]);
+
+const effectiveRules: RuleVariant =
     category === "online" && rules === "custom" ? "copenhagen" : rules;
 
   const previewTitle =
@@ -250,6 +272,49 @@ export function SetupScreen({ category, isLoggedIn, onStart, onCreateFriendInvit
               >
                 {category === "online" ? "Find Opponent" : category === "friend" ? "Create Invite Link" : "Start Game"}
               </button>
+              {category === "friend" && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <select
+                    value={selectedFriendId}
+                    onChange={(e) => setSelectedFriendId(e.target.value ? Number(e.target.value) : "")}
+                    disabled={!isLoggedIn || friends.length === 0}
+                  >
+                    {!isLoggedIn && <option value="">Sign in to challenge a friend</option>}
+                    {isLoggedIn && friends.length === 0 && <option value="">No friends in list</option>}
+                    {friends.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.username}{f.elo ? ` (${f.elo})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ padding: "10px 18px", fontSize: 14, flex: "none", height: "auto" }}
+                    onClick={() => {
+                      if (!isLoggedIn) {
+                        alert("Sign in first to play with a friend.");
+                        return;
+                      }
+                      if (selectedFriendId === "") {
+                        alert("Select a friend first.");
+                        return;
+                      }
+                      onChallengeFriend?.({
+                        friendId: Number(selectedFriendId),
+                        rules: effectiveRules,
+                        timeSec,
+                        rated,
+                      });
+                    }}
+                  >
+                    Play with Friend
+                  </button>
+                  {friendStatusMsg && (
+                    <div style={{ fontSize: 12, color: "#fca5a5" }}>{friendStatusMsg}</div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
