@@ -43,6 +43,7 @@ export function SetupScreen({ category, isLoggedIn, onStart }: Props) {
   const { depth, noise, label: botLabel } = eloToBotParams(botElo);
   const [rated, setRated] = useState(false);
   const [customRules, setCustomRules] = useState<CustomRules>(DEFAULT_CUSTOM);
+  const [copiedInvite, setCopiedInvite] = useState(false);
 
   const effectiveRules: RuleVariant =
     category === "online" && rules === "custom" ? "copenhagen" : rules;
@@ -97,21 +98,23 @@ export function SetupScreen({ category, isLoggedIn, onStart }: Props) {
     <section className="setup-screen">
       <div className="setup-card">
         <div className="setup-header">
-          <h1>
-            {category === "online"
-              ? "Play Online"
-              : category === "bot"
-                ? "Play vs Bot"
-                : category === "local"
-                  ? "Local 2 Players"
-                  : "Bot vs Bot"}
-          </h1>
+            <h1>
+              {category === "online"
+                ? "Play Online"
+                : category === "friend"
+                  ? "Play with Friend"
+                  : category === "bot"
+                    ? "Play vs Bot"
+                    : category === "local"
+                      ? "Local 2 Players"
+                      : "Bot vs Bot"}
+            </h1>
           <p>Configure your match before starting</p>
         </div>
 
         <div className="setup-grid">
           <div className="setup-form">
-            {category === "online" && (
+            {(category === "online" || category === "friend") && (
               <div className="field">
                 <span>Match Type</span>
                 <div className="btn-row">
@@ -139,7 +142,7 @@ export function SetupScreen({ category, isLoggedIn, onStart }: Props) {
               </div>
             )}
 
-            {category === "bot" && (
+            {(category === "bot" || category === "friend") && (
               <div className="field">
                 <span>Choose Your Side</span>
                 <div className="btn-row">
@@ -228,9 +231,9 @@ export function SetupScreen({ category, isLoggedIn, onStart }: Props) {
                 style={{ padding: "12px 18px", fontSize: 15, fontWeight: 600, flex: "none", height: "auto" }}
                 onClick={handleLaunch}
               >
-                {category === "online" ? "Find Opponent" : "Start Game"}
+                {category === "online" ? "Find Opponent" : category === "friend" ? "Create Invite Link" : "Start Game"}
               </button>
-              {category === "online" && (
+              {(category === "online" || category === "friend") && (
                 <button
                   type="button"
                   className="btn"
