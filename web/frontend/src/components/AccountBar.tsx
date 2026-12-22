@@ -8,6 +8,7 @@ interface Props {
   onOpenAuth: () => void;
   onOpenProfile: () => void;
   onLogout: () => void;
+  isMobile?: boolean;
 }
 
 export function AccountBar({
@@ -16,6 +17,7 @@ export function AccountBar({
   onOpenAuth,
   onOpenProfile,
   onLogout,
+  isMobile = false,
 }: Props) {
   const [guest, setGuest] = useState(() => getGuestElo());
 
@@ -37,10 +39,11 @@ export function AccountBar({
         display: "flex",
         justifyContent: "space-between",
         alignItems: "center",
-        padding: "10px 20px",
+        padding: isMobile ? "8px 12px" : "10px 20px",
         background: "#211f1d",
         color: "#e6e2dc",
         fontSize: 14,
+        gap: 8,
       }}
     >
       <button
@@ -55,12 +58,19 @@ export function AccountBar({
           fontSize: 16,
           color: "#f5f5f4",
           letterSpacing: 0.4,
+          whiteSpace: "nowrap",
         }}
       >
         Hnefatafl
       </button>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        {user ? (
+        {isMobile ? (
+          !user && (
+            <button className="btn btn-small btn-primary" onClick={onOpenAuth}>
+              Sign in
+            </button>
+          )
+        ) : user ? (
           <>
             <button
               className="btn btn-small"

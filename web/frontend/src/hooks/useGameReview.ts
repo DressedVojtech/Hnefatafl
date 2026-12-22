@@ -96,7 +96,11 @@ export function useGameReview({
   useEffect(() => {
     if (!isReviewMode || !movesBarRef.current) return;
     const el = movesBarRef.current.querySelector(`[data-review-ply="${reviewPly}"]`) as HTMLElement | null;
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+    if (el && movesBarRef.current) {
+      const bar = movesBarRef.current;
+      const targetLeft = el.offsetLeft - bar.clientWidth / 2 + el.clientWidth / 2;
+      bar.scrollTo({ left: Math.max(0, targetLeft), behavior: "smooth" });
+    }
   }, [isReviewMode, reviewPly, movesBarRef]);
 
   const startProgressiveAnalysis = useCallback(

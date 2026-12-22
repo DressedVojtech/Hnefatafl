@@ -1,0 +1,8 @@
+{
+  "appId": "org.valhallaserver.hnefatafl",
+  "appName": "Hnefatafl",
+  "webDir": "../web/frontend/dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}

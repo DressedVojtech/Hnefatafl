@@ -431,6 +431,7 @@ export function App() {
                 onOpenAuth={() => setAuthOpen(true)}
                 onOpenProfile={openOwnProfile}
                 onLogout={handleLogout}
+                isMobile={nav.isMobile}
               />
             </div>
           </div>
