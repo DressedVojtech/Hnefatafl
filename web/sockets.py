@@ -1,5 +1,6 @@
 from typing import Any, Callable
 from flask import request, session
+from .invite_tokens import sign_invite, verify_invite
 from flask_socketio import emit, join_room, leave_room
 
 
@@ -33,6 +34,7 @@ def register_socket_handlers(
                 }
         return {
             "user_id": None,
+            "guest_id": session.get("guest_id"),
             "username": "Attackers" if fallback_side == "attackers" else "Defenders",
             "elo": 1200,
             "sid": sid,
@@ -252,6 +254,8 @@ def register_socket_handlers(
         save_online_game(game, winner, reason)
         emit("game_over", {"winner": winner, "reason": reason}, room=room_id)
 
+    used_invite_jtis: set[str] = set()
+
     @socketio.on("create_friend_room")
     def on_create_friend_room(data):
         import uuid
@@ -260,34 +264,53 @@ def register_socket_handlers(
         code = uuid.uuid4().hex[:8]
         rules = payload.get("rules", "copenhagen")
         time_sec = int(payload.get("time_sec", 0))
-        side = payload.get("side", "attackers")
+        import random, secrets
+        raw_side = payload.get("side", "attackers")
+        if raw_side not in ("attackers", "defenders", "random"):
+            raw_side = "attackers"
+        side = random.choice(["attackers", "defenders"]) if raw_side == "random" else raw_side
+        time_sec = max(0, time_sec)
         host = _player_descriptor_for_sid(request.sid, side)
-        friend_invites[code] = {
-            "code": code,
-            "rules": rules,
-            "time_sec": time_sec,
-            "host_side": side,
-            "host": host,
-        }
+        invite = {"code": code, "jti": secrets.token_urlsafe(12), "rules": rules, "time_sec": time_sec, "host_side": side, "raw_side": raw_side, "host": host}
+        token = sign_invite(invite)
+        friend_invites[code] = invite
         join_room(f"invite-{code}")
-        emit("friend_room_created", {"code": code, "rules": rules, "time_sec": time_sec, "side": side})
+        emit(
+            "friend_room_created",
+            {
+                "code": code,
+                "token": token,
+                "rules": rules,
+                "time_sec": time_sec,
+                "side": raw_side,
+            },
+        )
 
     @socketio.on("join_friend_room")
     def on_join_friend_room(data):
         code = (data or {}).get("code", "").strip()
-        invite = friend_invites.pop(code, None)
-        if not invite:
-            emit("friend_room_error", {"message": "Invite link is invalid or expired."})
+        inv = friend_invites.get(code) if code else None
+        if inv is None:
+            try:
+                inv = verify_invite(code)
+            except ValueError as exc:
+                emit("friend_room_error", {"message": str(exc)})
+                return
+        jti = inv.get("jti")
+        if jti and jti in used_invite_jtis:
+            emit("friend_room_error", {"message": "Invite link has already been used."})
             return
-        guest = _player_descriptor_for_sid(
-            request.sid,
-            "defenders" if invite["host_side"] == "attackers" else "attackers",
-        )
-        if invite["host_side"] == "attackers":
-            att, dfn = invite["host"], guest
-        else:
-            att, dfn = guest, invite["host"]
-        start_online_game(att, dfn, invite["rules"], False, invite["time_sec"])
+        h = inv["host"]
+        gs = "defenders" if inv["host_side"] == "attackers" else "attackers"
+        g = _player_descriptor_for_sid(request.sid, gs)
+        if (h.get("user_id") and h["user_id"] == g.get("user_id")) or (h.get("guest_id") and h["guest_id"] == g.get("guest_id")) or (h.get("sid") and h["sid"] == g.get("sid")):
+            emit("friend_room_error", {"message": "Cannot join your own invite link."})
+            return
+        if jti: used_invite_jtis.add(jti)
+        live = friend_invites.pop(inv.get("code", ""), None)
+        if live and live.get("host"): h = live["host"]
+        att, dfn = (h, g) if inv["host_side"] == "attackers" else (g, h)
+        start_online_game(att, dfn, inv["rules"], False, inv["time_sec"])
 
     @socketio.on("challenge_friend")
     def on_challenge_friend(data):

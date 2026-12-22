@@ -4,13 +4,14 @@ import { io, Socket } from "socket.io-client";
 
 interface SocketHandlers {
   onWaiting: () => void;
-  onFriendRoomCreated?: (data: { code: string; rules: RuleVariant; time_sec: number }) => void;
+  onFriendRoomCreated?: (data: { code: string; token: string; rules: RuleVariant; time_sec: number; side?: "attackers" | "defenders" | "random" }) => void;
   onWaitingForFriend?: (data: { code: string }) => void;
   onError: (msg: string) => void;
   onMatchFound: (data: {
     roomId: string;
     rules: RuleVariant;
     rated: boolean;
+    time_sec?: number;
     side: Side;
     players: { attackers: PlayerInfo; defenders: PlayerInfo };
     state: GameState;
@@ -32,6 +33,7 @@ export function useSocket(handlers: SocketHandlers) {
     s.on("friend_room_created", (d) => handlersRef.current.onFriendRoomCreated?.(d));
     s.on("waiting_for_friend", (d) => handlersRef.current.onWaitingForFriend?.(d));
     s.on("match_error", (d) => handlersRef.current.onError(d?.error ?? "Matchmaking error"));
+    s.on("friend_room_error", (d) => handlersRef.current.onError(d?.message ?? "Invite link error"));
     s.on("match_found", (d) => handlersRef.current.onMatchFound(d));
     s.on("game_update", (d) => handlersRef.current.onGameUpdate(d));
     s.on("game_over_online", (d) => handlersRef.current.onGameOver(d));

@@ -28,6 +28,8 @@ export function App() {
     new URLSearchParams(window.location.search).get("verify")
   );
   const [incomingFriendsCount, setIncomingFriendsCount] = useState(0);
+  const [inviteLink, setInviteLink] = useState<string | null>(null);
+  const [inviteCopied, setInviteCopied] = useState(false);
 
   const [config, setConfig] = useState<GameConfig | null>(null);
   const [moves, setMoves] = useState<string[]>([]);
@@ -121,13 +123,19 @@ export function App() {
 
   const socket = useSocket({
     onWaiting: () => setLoadingText("Searching for an opponent with closest ELO..."),
+    onFriendRoomCreated: (d) => { setLoadingText(null); setInviteCopied(false); setInviteLink(`${window.location.origin}/?invite=${encodeURIComponent(d.token)}`); },
     onError: (msg) => {
       setLoadingText(null);
+      setInviteLink(null);
       alert(msg);
       nav.setScreen("setup");
     },
     onMatchFound: (data) => {
+      const ts = data.time_sec ?? 0;
       setLoadingText(null);
+      setInviteLink(null);
+      setConfig((prev) => ({ mode: "online-random", rules: data.rules, timeSec: ts, depth: prev?.depth ?? 3, noise: prev?.noise ?? 0, rated: Boolean(data.rated), customRules: null }));
+      resetClock(ts); clearArrows(); review.setIsReviewMode(false); setBotPaused(false); nav.setScreen("game");
       setIsOnline(true);
       setMyOnlineSide(data.side);
       setOnlinePlayers(data.players);
@@ -155,6 +163,16 @@ export function App() {
       finishGame(data.winner === "attackers" ? "Attackers Win!" : "Defenders Win!", data.reason);
     },
   });
+
+
+  useEffect(() => {
+    const tok = new URLSearchParams(window.location.search).get("invite");
+    if (!tok) return;
+    window.history.replaceState({}, "", "/");
+    setLoadingText("Joining invite game...");
+    fetch("/api/auth/me", { credentials: "include" }).catch(() => {}).finally(() => socket.joinFriendRoom(tok));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const isGameEnded = Boolean(gameOver) || Boolean(state && state.result !== "ongoing");
 
@@ -416,7 +434,7 @@ export function App() {
                 onFriendsCountChange={setIncomingFriendsCount}
               />
             ) : nav.screen === "setup" || !config ? (
-              <SetupScreen category={nav.playSub} isLoggedIn={Boolean(user)} onStart={handleStart} />
+              <SetupScreen category={nav.playSub} isLoggedIn={Boolean(user)} onStart={handleStart} onCreateInvite={(o) => { setLoadingText("Creating invite link..."); socket.createFriendRoom({ rules: o.rules, time_sec: o.timeSec, side: o.side }); }} />
             ) : (
               <GameView
                 config={config}
@@ -479,6 +497,19 @@ export function App() {
           onNewGame={() => handleStart(config)}
           onClose={() => setGameOver((p) => (p ? { ...p, showModal: false } : null))}
         />
+      )}
+      {inviteLink && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 16 }}>
+          <div style={{ background: "#211f1d", border: "1px solid #3c3934", borderRadius: 10, padding: 20, maxWidth: 480, width: "100%", display: "flex", flexDirection: "column", gap: 12 }}>
+            <h3 style={{ margin: 0 }}>Invite a Friend</h3>
+            <p style={{ margin: 0, fontSize: 13, color: "#b5b0a6" }}>Share this link. Keep this tab open until your opponent joins (account or Guest).</p>
+            <input readOnly value={inviteLink} onFocus={(e) => e.currentTarget.select()} style={{ width: "100%", padding: 8, background: "#141312", color: "#eee", border: "1px solid #3c3934", borderRadius: 6 }} />
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <button type="button" className="btn" onClick={() => setInviteLink(null)}>Cancel</button>
+              <button type="button" className="btn btn-primary" onClick={() => navigator.clipboard?.writeText(inviteLink).then(() => setInviteCopied(true)).catch(() => {})}>{inviteCopied ? "Copied!" : "Copy Link"}</button>
+            </div>
+          </div>
+        </div>
       )}
       <LoadingOverlay visible={Boolean(loadingText)} text={loadingText ?? ""} />
       <AuthModal visible={authOpen} onClose={() => setAuthOpen(false)} onSuccess={setUser} />

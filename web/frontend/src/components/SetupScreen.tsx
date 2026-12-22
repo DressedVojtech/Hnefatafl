@@ -8,6 +8,7 @@ interface Props {
   category: PlaySub;
   isLoggedIn: boolean;
   onStart: (config: GameConfig) => void;
+  onCreateInvite: (opts: { rules: RuleVariant; timeSec: number; side: "attackers" | "defenders" | "random" }) => void;
 }
 
 const DEFAULT_CUSTOM: CustomRules = {
@@ -35,13 +36,14 @@ function eloToBotParams(elo: number): { depth: number; noise: number; label: str
   return { depth: 5, noise: 0, label: "Max Engine" };
 }
 
-export function SetupScreen({ category, isLoggedIn, onStart }: Props) {
+export function SetupScreen({ category, isLoggedIn, onStart, onCreateInvite }: Props) {
   const [botSide, setBotSide] = useState<SideChoice>("random");
   const [rules, setRules] = useState<RuleVariant>("copenhagen");
   const [timeSec, setTimeSec] = useState(300);
   const [botElo, setBotElo] = useState(1400);
   const { depth, noise, label: botLabel } = eloToBotParams(botElo);
   const [rated, setRated] = useState(false);
+  const [friendSide, setFriendSide] = useState<SideChoice>("random");
   const [customRules, setCustomRules] = useState<CustomRules>(DEFAULT_CUSTOM);
 
   const effectiveRules: RuleVariant =
@@ -139,6 +141,10 @@ export function SetupScreen({ category, isLoggedIn, onStart }: Props) {
               </div>
             )}
 
+            {category === "online" && (
+              <div className="field"><span>Your Side (Invite Link)</span><div className="btn-row">{(["random", "attackers", "defenders"] as SideChoice[]).map((sc) => (<button key={sc} type="button" className={`btn ${friendSide === sc ? "btn-primary" : ""}`} onClick={() => setFriendSide(sc)}>{sc === "random" ? "Random" : sc === "attackers" ? "Attackers" : "Defenders"}</button>))}</div></div>
+            )}
+
             {category === "bot" && (
               <div className="field">
                 <span>Choose Your Side</span>
@@ -231,20 +237,7 @@ export function SetupScreen({ category, isLoggedIn, onStart }: Props) {
                 {category === "online" ? "Find Opponent" : "Start Game"}
               </button>
               {category === "online" && (
-                <button
-                  type="button"
-                  className="btn"
-                  style={{ padding: "10px 18px", fontSize: 14, flex: "none", height: "auto" }}
-                  onClick={() => {
-                    if (!isLoggedIn) {
-                      alert("Sign in first to play with a friend.");
-                      return;
-                    }
-                    alert("Open your Profile (click your name in the top bar) to challenge a friend from your friends list.");
-                  }}
-                >
-                  Play with Friend
-                </button>
+                <button type="button" className="btn" style={{ padding: "10px 18px", fontSize: 14, flex: "none", height: "auto" }} onClick={() => onCreateInvite({ rules: effectiveRules, timeSec, side: friendSide })}>Create Invite Link</button>
               )}
             </div>
           </div>

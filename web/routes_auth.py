@@ -23,6 +23,9 @@ def create_auth_blueprint(
 
     @bp.route("/api/auth/me", methods=["GET"])
     def auth_me():
+        if not session.get("guest_id"):
+            import uuid
+            session["guest_id"] = uuid.uuid4().hex
         uid = session.get("user_id")
         if not uid:
             return jsonify({"user": None})
