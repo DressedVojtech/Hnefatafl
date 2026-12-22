@@ -21,7 +21,7 @@ interface GameViewProps {
   moves: string[];
   moveNotations: string[];
   movesBarRef: RefObject<HTMLDivElement | null>;
-  moveAnnotations: MoveAnnotation[];
+  moveAnnotations: (MoveAnnotation | null)[];
   activeAnnotation: MoveAnnotation | null;
   activeTheory: TheorySummary | null;
   isReviewMode: boolean;

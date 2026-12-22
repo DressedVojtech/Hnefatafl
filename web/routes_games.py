@@ -39,7 +39,18 @@ def create_games_blueprint(
         moves = data.get("moves") or []
         rules = data.get("rules", "copenhagen")
         custom_rules = data.get("customRules")
-        depth = data.get("depth", 2)
+        skeleton = bool(data.get("skeleton", False))
+        if skeleton:
+            positions = [parse_engine_state([], rules=rules, custom_rules=custom_rules, depth=None)]
+            for i in range(1, len(moves) + 1):
+                positions.append(
+                    parse_engine_state(moves[:i], rules=rules, custom_rules=custom_rules, depth=None)
+                )
+            return jsonify({"positions": positions})
+        try:
+            depth = max(1, min(5, int(data.get("depth", 5))))
+        except (TypeError, ValueError):
+            depth = 5
 
         positions = [parse_engine_state([], rules=rules, custom_rules=custom_rules, depth=depth)]
         for i in range(1, len(moves) + 1):

@@ -9,7 +9,7 @@ interface MovesBarProps {
   movesBarRef: RefObject<HTMLDivElement | null>;
   moves: string[];
   moveNotations: string[];
-  moveAnnotations: MoveAnnotation[];
+  moveAnnotations: (MoveAnnotation | null)[];
   activeAnnotation: MoveAnnotation | null;
   activeTheory: TheorySummary | null;
   isReviewMode: boolean;

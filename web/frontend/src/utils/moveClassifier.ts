@@ -47,11 +47,15 @@ function countSidePieces(board: string[][] | undefined, side: Side): number {
   return total;
 }
 
-export function classifyMoves(positions: GameState[], moves: string[]): MoveAnnotation[] {
-  const out: MoveAnnotation[] = [];
+export function classifyMoves(positions: GameState[], moves: string[], analyzedMask?: boolean[]): (MoveAnnotation | null)[] {
+  const out: (MoveAnnotation | null)[] = [];
   const totalMoves = Math.min(moves.length, Math.max(0, positions.length - 1));
 
   for (let i = 0; i < totalMoves; i++) {
+    if (analyzedMask && (!analyzedMask[i] || !analyzedMask[i + 1])) {
+      out.push(null);
+      continue;
+    }
     const before = positions[i];
     const after = positions[i + 1];
     const played = moves[i];

@@ -34,7 +34,8 @@ export function fetchGameReview(
   moves: string[],
   rules: RuleVariant,
   customRules: CustomRules | null,
-  depth: number
+  depth: number,
+  skeleton = false
 ): Promise<ReviewResponse> {
-  return postJson<ReviewResponse>("/api/review", { moves, rules, customRules, depth });
+  return postJson<ReviewResponse>("/api/review", { moves, rules, customRules, depth, skeleton });
 }
