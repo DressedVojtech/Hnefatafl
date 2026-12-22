@@ -1,3 +1,4 @@
+import { EloChart } from "./Board/EloChart";
 import { DeleteAccountSection } from "./DeleteAccountSection";
 import {
   GUEST_STORAGE_EVENT,
@@ -56,45 +57,6 @@ const TC_LABELS: Array<{ key: string; label: string }> = [
   { key: "600", label: "10 min" },
   { key: "0", label: "Unlimited" }
 ];
-
-function EloChart({ points }: { points: EloHistoryPoint[] }) {
-  const data = points.length > 0 ? points : [{ elo: 1200, createdAt: "" }];
-  const w = 640;
-  const h = 220;
-  const pad = 32;
-  const elos = data.map((d) => d.elo);
-  const minE = Math.min(...elos) - 25;
-  const maxE = Math.max(...elos) + 25;
-  const span = Math.max(10, maxE - minE);
-
-  const coords = data.map((d, i) => {
-    const x = data.length === 1 ? w / 2 : pad + (i / (data.length - 1)) * (w - pad * 2);
-    const y = h - pad - ((d.elo - minE) / span) * (h - pad * 2);
-    return `${x},${y}`;
-  });
-
-  return (
-    <svg
-      viewBox={`0 0 ${w} ${h}`}
-      style={{
-        width: "100%",
-        height: 240,
-        background: "#191715",
-        borderRadius: 8,
-        border: "1px solid #3c3934",
-        display: "block"
-      }}
-    >
-      <text x={8} y={pad + 4} fill="#a8a29e" fontSize={12}>{Math.round(maxE)}</text>
-      <text x={8} y={h - pad} fill="#a8a29e" fontSize={12}>{Math.round(minE)}</text>
-      <polyline fill="none" stroke="#a3e635" strokeWidth={2.5} points={coords.join(" ")} />
-      {data.map((d, i) => {
-        const [cx, cy] = coords[i].split(",").map(Number);
-        return <circle key={i} cx={cx} cy={cy} r={3.5} fill="#a3e635" />;
-      })}
-    </svg>
-  );
-}
 
 export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenAuth, onOpenReview, onOpenPlayerProfile, onFriendsCountChange }: Props) {
   const isViewingOther = Boolean(targetUsername && (!user || targetUsername.toLowerCase() !== user?.username.toLowerCase()));
@@ -332,7 +294,18 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenAut
           <div style={{ marginBottom: 8, fontWeight: 600 }}>
             ELO History — {TC_LABELS.find((t) => t.key === selectedTc)?.label}
           </div>
-          <EloChart points={history[selectedTc] ?? []} />
+          {(() => {
+            const sel = (isGuest && guestRatings
+              ? (guestRatings as Record<string, { elo: number; wins: number; draws: number; losses: number }>)[selectedTc]
+              : displayedUser?.ratings?.[selectedTc]) ?? { elo: 1200, wins: 0, draws: 0, losses: 0 };
+            return (
+              <EloChart
+                points={history[selectedTc] ?? []}
+                currentElo={sel.elo}
+                gamesPlayed={sel.wins + sel.draws + sel.losses}
+              />
+            );
+          })()}
         </div>
       )}
 
