@@ -16,7 +16,9 @@ import { useBoardArrows } from "./hooks/useBoardArrows";
 import { useGameClock } from "./hooks/useGameClock";
 import { useGamePersistence } from "./hooks/useGamePersistence";
 import { useGameReview } from "./hooks/useGameReview";
-import { useSocket } from "./hooks/useSocket";
+import { useSocket, type IncomingChallenge } from "./hooks/useSocket";
+import { FriendChallengeModal } from "./components/Modals/FriendChallengeModal";
+import { ChallengeToasts } from "./components/ChallengeToasts";
 import type { GameConfig, GameState, PlayerInfo, Side } from "./types/game";
 import { formatMoveWithCaptures, sampleBotThinkMs } from "./utils/gameFormatters";
 
@@ -30,6 +32,14 @@ export function App() {
   const [incomingFriendsCount, setIncomingFriendsCount] = useState(0);
   const [inviteLink, setInviteLink] = useState<string | null>(null);
   const [inviteCopied, setInviteCopied] = useState(false);
+  const [sockEpoch, setSockEpoch] = useState(0);
+  const [onlineFriendIds, setOnlineFriendIds] = useState<number[]>([]);
+  const [friendChallengeOpts, setFriendChallengeOpts] = useState<{
+    rules: GameConfig["rules"]; timeSec: number;
+    side: "attackers" | "defenders" | "random" } | null>(null);
+  const [outgoingChallenge, setOutgoingChallenge] = useState<{
+    challengeId: string | null; targetUsername: string } | null>(null);
+  const [incomingChallenges, setIncomingChallenges] = useState<IncomingChallenge[]>([]);
 
   const [config, setConfig] = useState<GameConfig | null>(null);
   const [moves, setMoves] = useState<string[]>([]);
@@ -123,6 +133,17 @@ export function App() {
 
   const socket = useSocket({
     onWaiting: () => setLoadingText("Searching for an opponent with closest ELO..."),
+    onOnlineFriends: setOnlineFriendIds,
+    onChallengeSent: (d) =>
+      setOutgoingChallenge({ challengeId: d.challenge_id, targetUsername: d.target_username }),
+    onIncomingChallenge: (d) =>
+      setIncomingChallenges((pr) => [...pr.filter((c) => c.challenge_id !== d.challenge_id), d]),
+    onChallengeClosed: (cid) =>
+      setIncomingChallenges((pr) => pr.filter((c) => c.challenge_id !== cid)),
+    onChallengeDeclined: (d) => {
+      setOutgoingChallenge(null); alert(`${d.by_username} declined your invite.`); },
+    onChallengeError: (msg) => {
+      setLoadingText(null); setOutgoingChallenge(null); alert(msg); },
     onFriendRoomCreated: (d) => { setLoadingText(null); setInviteCopied(false); setInviteLink(`${window.location.origin}/?invite=${encodeURIComponent(d.token)}`); },
     onError: (msg) => {
       setLoadingText(null);
@@ -134,6 +155,9 @@ export function App() {
       const ts = data.time_sec ?? 0;
       setLoadingText(null);
       setInviteLink(null);
+      setOutgoingChallenge(null);
+      setIncomingChallenges([]);
+      setFriendChallengeOpts(null);
       setConfig((prev) => ({ mode: "online-random", rules: data.rules, timeSec: ts, depth: prev?.depth ?? 3, noise: prev?.noise ?? 0, rated: Boolean(data.rated), customRules: null }));
       resetClock(ts); clearArrows(); review.setIsReviewMode(false); setBotPaused(false); nav.setScreen("game");
       setIsOnline(true);
@@ -162,7 +186,7 @@ export function App() {
     onGameOver: (data) => {
       finishGame(data.winner === "attackers" ? "Attackers Win!" : "Defenders Win!", data.reason);
     },
-  });
+  }, sockEpoch);
 
 
   useEffect(() => {
@@ -308,7 +332,7 @@ export function App() {
 
   const handleLogout = async () => {
     await logoutUser();
-    setUser(null);
+    setUser(null); setSockEpoch((e) => e + 1);
   };
 
   const openOwnProfile = () => {
@@ -434,7 +458,9 @@ export function App() {
                 onFriendsCountChange={setIncomingFriendsCount}
               />
             ) : nav.screen === "setup" || !config ? (
-              <SetupScreen category={nav.playSub} isLoggedIn={Boolean(user)} onStart={handleStart} onCreateInvite={(o) => { setLoadingText("Creating invite link..."); socket.createFriendRoom({ rules: o.rules, time_sec: o.timeSec, side: o.side }); }} />
+              <SetupScreen category={nav.playSub} isLoggedIn={Boolean(user)} onStart={handleStart}
+  onOpenFriendChallenge={(o) => { if (!user) { setAuthOpen(true); return; } setFriendChallengeOpts(o); }}
+  onCreateInvite={(o) => { setLoadingText("Creating invite link..."); socket.createFriendRoom({ rules: o.rules, time_sec: o.timeSec, side: o.side }); }} />
             ) : (
               <GameView
                 config={config}
@@ -511,8 +537,35 @@ export function App() {
           </div>
         </div>
       )}
+      <FriendChallengeModal visible={Boolean(friendChallengeOpts)} onlineIds={onlineFriendIds}
+  onRefreshOnline={() => socket.getOnlineFriends()}
+  onClose={() => setFriendChallengeOpts(null)}
+  onInvite={(f) => {
+    if (!friendChallengeOpts) return;
+    const o = friendChallengeOpts;
+    setFriendChallengeOpts(null);
+    setOutgoingChallenge({ challengeId: null, targetUsername: f.username });
+    socket.challengeFriend({ target_user_id: f.id, rules: o.rules, time_sec: o.timeSec, side: o.side });
+  }} />
+      {outgoingChallenge && (<div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)",
+        display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1050, padding: 16 }}>
+        <div style={{ background: "#211f1d", border: "1px solid #3c3934", borderRadius: 10,
+          padding: 20, maxWidth: 360, width: "100%", display: "flex", flexDirection: "column",
+          gap: 14, textAlign: "center" }}>
+          <h3 style={{ margin: 0 }}>{outgoingChallenge.challengeId
+            ? `Waiting for ${outgoingChallenge.targetUsername}...`
+            : `Sending invite to ${outgoingChallenge.targetUsername}...`}</h3>
+          <div style={{ display: "flex", justifyContent: "center" }}>
+            <button type="button" className="btn" onClick={() => {
+              if (outgoingChallenge.challengeId) socket.cancelFriendChallenge(outgoingChallenge.challengeId);
+              setOutgoingChallenge(null);
+            }}>Cancel</button>
+          </div></div></div>)}
+      <ChallengeToasts challenges={incomingChallenges}
+        onAccept={(id) => { setLoadingText("Starting match..."); socket.acceptFriendChallenge(id); }}
+        onDecline={(id) => socket.declineFriendChallenge(id)} />
       <LoadingOverlay visible={Boolean(loadingText)} text={loadingText ?? ""} />
-      <AuthModal visible={authOpen} onClose={() => setAuthOpen(false)} onSuccess={setUser} />
+      <AuthModal visible={authOpen} onClose={() => setAuthOpen(false)} onSuccess={(u) => { setUser(u); setSockEpoch((e) => e + 1); }} />
     </>
   );
 }

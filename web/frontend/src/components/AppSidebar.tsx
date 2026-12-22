@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { SidebarAccordion, NavCategory } from "./SidebarAccordion";
 
 export type NavSection = "play" | "profile" | "history";
-export type PlaySub = "online" | "bot" | "local" | "bvb";
+export type PlaySub = "online" | "bot" | "friend" | "local" | "bvb";
 export type ProfileSub = "elo" | "history" | "friends" | "password";
 
 interface Props {

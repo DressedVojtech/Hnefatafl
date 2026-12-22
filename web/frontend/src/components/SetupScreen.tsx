@@ -8,6 +8,7 @@ interface Props {
   category: PlaySub;
   isLoggedIn: boolean;
   onStart: (config: GameConfig) => void;
+  onOpenFriendChallenge: (opts: { rules: RuleVariant; timeSec: number; side: "attackers" | "defenders" | "random" }) => void;
   onCreateInvite: (opts: { rules: RuleVariant; timeSec: number; side: "attackers" | "defenders" | "random" }) => void;
 }
 
@@ -36,7 +37,7 @@ function eloToBotParams(elo: number): { depth: number; noise: number; label: str
   return { depth: 5, noise: 0, label: "Max Engine" };
 }
 
-export function SetupScreen({ category, isLoggedIn, onStart, onCreateInvite }: Props) {
+export function SetupScreen({ category, isLoggedIn, onStart, onOpenFriendChallenge, onCreateInvite }: Props) {
   const [botSide, setBotSide] = useState<SideChoice>("random");
   const [rules, setRules] = useState<RuleVariant>("copenhagen");
   const [timeSec, setTimeSec] = useState(300);
@@ -47,7 +48,7 @@ export function SetupScreen({ category, isLoggedIn, onStart, onCreateInvite }: P
   const [customRules, setCustomRules] = useState<CustomRules>(DEFAULT_CUSTOM);
 
   const effectiveRules: RuleVariant =
-    category === "online" && rules === "custom" ? "copenhagen" : rules;
+    (category === "online" || category === "friend") && rules === "custom" ? "copenhagen" : rules;
 
   const previewTitle =
     effectiveRules === "custom"
@@ -78,6 +79,9 @@ export function SetupScreen({ category, isLoggedIn, onStart, onCreateInvite }: P
       const resolvedSide =
         botSide === "random" ? (Math.random() < 0.5 ? "attackers" : "defenders") : botSide;
       mode = resolvedSide === "attackers" ? "human-vs-bot-def" : "human-vs-bot-att";
+    } else if (category === "friend") {
+      onOpenFriendChallenge({ rules: effectiveRules, timeSec, side: friendSide });
+      return;
     } else if (category === "local") {
       mode = "human-vs-human";
     } else if (category === "bvb") {
@@ -104,6 +108,8 @@ export function SetupScreen({ category, isLoggedIn, onStart, onCreateInvite }: P
               ? "Play Online"
               : category === "bot"
                 ? "Play vs Bot"
+                : category === "friend"
+                ? "Play with Friend"
                 : category === "local"
                   ? "Local 2 Players"
                   : "Bot vs Bot"}
@@ -141,8 +147,8 @@ export function SetupScreen({ category, isLoggedIn, onStart, onCreateInvite }: P
               </div>
             )}
 
-            {category === "online" && (
-              <div className="field"><span>Your Side (Invite Link)</span><div className="btn-row">{(["random", "attackers", "defenders"] as SideChoice[]).map((sc) => (<button key={sc} type="button" className={`btn ${friendSide === sc ? "btn-primary" : ""}`} onClick={() => setFriendSide(sc)}>{sc === "random" ? "Random" : sc === "attackers" ? "Attackers" : "Defenders"}</button>))}</div></div>
+            {(category === "online" || category === "friend") && (
+              <div className="field"><span>{category === "friend" ? "Your Side" : "Your Side (Invite Link)"}</span><div className="btn-row">{(["random", "attackers", "defenders"] as SideChoice[]).map((sc) => (<button key={sc} type="button" className={`btn ${friendSide === sc ? "btn-primary" : ""}`} onClick={() => setFriendSide(sc)}>{sc === "random" ? "Random" : sc === "attackers" ? "Attackers" : "Defenders"}</button>))}</div></div>
             )}
 
             {category === "bot" && (
@@ -187,11 +193,11 @@ export function SetupScreen({ category, isLoggedIn, onStart, onCreateInvite }: P
                 <option value="tablut">Tablut (9x9)</option>
                 <option value="ashton_tablut">Ashton Tablut (9x9)</option>
                 <option value="brandubh">Brandubh (7x7)</option>
-                {category !== "online" && <option value="custom">Custom Rules</option>}
+                {category !== "online" && category !== "friend" && <option value="custom">Custom Rules</option>}
               </select>
             </label>
 
-            {effectiveRules === "custom" && category !== "online" && (
+            {effectiveRules === "custom" && category !== "online" && category !== "friend" && (
               <CustomRulesForm value={customRules} onChange={setCustomRules} />
             )}
 
@@ -234,7 +240,7 @@ export function SetupScreen({ category, isLoggedIn, onStart, onCreateInvite }: P
                 style={{ padding: "12px 18px", fontSize: 15, fontWeight: 600, flex: "none", height: "auto" }}
                 onClick={handleLaunch}
               >
-                {category === "online" ? "Find Opponent" : "Start Game"}
+                {category === "online" ? "Find Opponent" : category === "friend" ? "Play with Friend" : "Start Game"}
               </button>
               {category === "online" && (
                 <button type="button" className="btn" style={{ padding: "10px 18px", fontSize: 14, flex: "none", height: "auto" }} onClick={() => onCreateInvite({ rules: effectiveRules, timeSec, side: friendSide })}>Create Invite Link</button>

@@ -92,7 +92,7 @@ def register_socket_handlers(
     def on_register_user():
         uid = session.get("user_id")
         if uid:
-            user_sids.setdefault(uid, set()).add(request.sid)
+            user_sids.setdefault(int(uid), set()).add(request.sid)
 
     @socketio.on("find_match")
     def on_find_match(data):
@@ -312,52 +312,134 @@ def register_socket_handlers(
         att, dfn = (h, g) if inv["host_side"] == "attackers" else (g, h)
         start_online_game(att, dfn, inv["rules"], False, inv["time_sec"])
 
+    pending_challenges: dict[str, dict] = {}
+
+    def _player_for_user(uid: int, sid: str, fb: str) -> dict:
+        u = get_user_dict(int(uid))
+        if u:
+            return {"user_id": int(uid), "username": u["username"], "elo": u.get("elo", 1200), "sid": sid}
+        return _player_descriptor_for_sid(sid, fb)
+
+    def _are_friends(u1: int, u2: int) -> bool:
+        conn = get_db()
+        try:
+            r = conn.execute("SELECT 1 FROM friends WHERE status='accepted' AND ((user_id=? AND friend_id=?) OR (user_id=? AND friend_id=?))", (u1, u2, u2, u1)).fetchone()
+            return r is not None
+        finally:
+            conn.close()
+
+    @socketio.on("get_online_friends")
+    def on_get_online_friends():
+        uid = session.get("user_id")
+        if not uid:
+            emit("online_friends", {"user_ids": []})
+            return
+        conn = get_db()
+        try:
+            rows = conn.execute("SELECT CASE WHEN user_id=? THEN friend_id ELSE user_id END FROM friends WHERE status='accepted' AND (user_id=? OR friend_id=?)", (int(uid), int(uid), int(uid))).fetchall()
+        finally:
+            conn.close()
+        emit("online_friends", {"user_ids": [int(r[0]) for r in rows if user_sids.get(int(r[0]))]})
+
     @socketio.on("challenge_friend")
     def on_challenge_friend(data):
-        payload = data or {}
-        target_uid = payload.get("target_user_id")
-        challenger_uid = session.get("user_id")
-        if not target_uid or not challenger_uid:
+        import random, secrets
+        pl = data or {}
+        c_uid = session.get("user_id")
+        if not c_uid:
+            emit("friend_challenge_error", {"message": "Sign in first to challenge a friend."})
             return
-        challenger = get_user_dict(challenger_uid)
-        if not challenger:
+        try:
+            t_uid = int(pl.get("target_user_id"))
+        except (TypeError, ValueError):
+            emit("friend_challenge_error", {"message": "Invalid friend."})
             return
-        for sid in list(user_sids.get(int(target_uid), set())):
-            emit(
-                "incoming_friend_challenge",
-                {
-                    "from_user_id": challenger_uid,
-                    "from_username": challenger["username"],
-                    "rules": payload.get("rules", "copenhagen"),
-                    "time_sec": int(payload.get("time_sec", 0)),
-                },
-                room=sid,
-            )
+        c_uid = int(c_uid)
+        if t_uid == c_uid or not _are_friends(c_uid, t_uid):
+            emit("friend_challenge_error", {"message": "You can only challenge accepted friends."})
+            return
+        t_sids = list(user_sids.get(t_uid, set()))
+        if not t_sids:
+            emit("friend_challenge_error", {"message": "This friend is not currently online."})
+            return
+        ch_u = get_user_dict(c_uid)
+        tgt_u = get_user_dict(t_uid)
+        if not ch_u or not tgt_u:
+            return
+        for old_id, old in list(pending_challenges.items()):
+            if old["from_sid"] == request.sid:
+                pending_challenges.pop(old_id, None)
+                for osid in list(user_sids.get(old["to_user_id"], set())):
+                    emit("friend_challenge_closed", {"challenge_id": old_id}, room=osid)
+        raw_side = pl.get("side", "random")
+        if raw_side not in ("attackers", "defenders", "random"):
+            raw_side = "random"
+        from_side = random.choice(["attackers", "defenders"]) if raw_side == "random" else raw_side
+        rules = pl.get("rules", "copenhagen")
+        time_sec = max(0, int(pl.get("time_sec", 0)))
+        cid = secrets.token_urlsafe(10)
+        pending_challenges[cid] = {"id": cid, "from_user_id": c_uid, "from_sid": request.sid, "from_username": ch_u["username"], "to_user_id": t_uid, "rules": rules, "time_sec": time_sec, "from_side": from_side, "raw_side": raw_side}
+        user_sids.setdefault(c_uid, set()).add(request.sid)
+        emit("friend_challenge_sent", {"challenge_id": cid, "target_username": tgt_u["username"], "rules": rules, "time_sec": time_sec})
+        for sid in t_sids:
+            emit("incoming_friend_challenge", {"challenge_id": cid, "from_user_id": c_uid, "from_username": ch_u["username"], "rules": rules, "time_sec": time_sec, "challenger_side": raw_side}, room=sid)
 
     @socketio.on("accept_friend_challenge")
     def on_accept_friend_challenge(data):
-        payload = data or {}
-        from_uid = payload.get("from_user_id")
         my_uid = session.get("user_id")
-        if not from_uid or not my_uid:
+        cid = ((data or {}).get("challenge_id") or "").strip()
+        ch = pending_challenges.get(cid)
+        if not my_uid or not ch or ch["to_user_id"] != int(my_uid):
+            emit("friend_challenge_error", {"challenge_id": cid,
+                  "message": "Challenge is no longer available."})
             return
-        sids = list(user_sids.get(int(from_uid), set()))
-        if not sids:
+        pending_challenges.pop(cid, None)
+        for sid in list(user_sids.get(int(my_uid), set())):
+            emit("friend_challenge_closed", {"challenge_id": cid}, room=sid)
+        if ch["from_sid"] not in user_sids.get(ch["from_user_id"], set()):
+            emit("friend_challenge_error", {"challenge_id": cid,
+                  "message": "Challenger disconnected."})
             return
-        p1 = _player_descriptor_for_sid(sids[0], "attackers")
-        p2 = _player_descriptor_for_sid(request.sid, "defenders")
-        start_online_game(
-            p1,
-            p2,
-            payload.get("rules", "copenhagen"),
-            False,
-            int(payload.get("time_sec", 0)),
-        )
+        opp = "defenders" if ch["from_side"] == "attackers" else "attackers"
+        p1 = _player_for_user(ch["from_user_id"], ch["from_sid"], ch["from_side"])
+        p2 = _player_for_user(int(my_uid), request.sid, opp)
+        att, dfn = (p1, p2) if ch["from_side"] == "attackers" else (p2, p1)
+        start_online_game(att, dfn, ch["rules"], False, ch["time_sec"])
+
+    @socketio.on("decline_friend_challenge")
+    def on_decline_friend_challenge(data):
+        my_uid = session.get("user_id")
+        cid = ((data or {}).get("challenge_id") or "").strip()
+        ch = pending_challenges.get(cid)
+        if not my_uid or not ch or ch["to_user_id"] != int(my_uid):
+            return
+        pending_challenges.pop(cid, None)
+        me = get_user_dict(int(my_uid))
+        for sid in list(user_sids.get(int(my_uid), set())):
+            emit("friend_challenge_closed", {"challenge_id": cid}, room=sid)
+        msg = {"challenge_id": cid,
+               "by_username": me["username"] if me else "Opponent"}
+        emit("friend_challenge_declined", msg, room=ch["from_sid"])
+
+    @socketio.on("cancel_friend_challenge")
+    def on_cancel_friend_challenge(data):
+        cid = ((data or {}).get("challenge_id") or "").strip()
+        ch = pending_challenges.get(cid)
+        if not ch or ch["from_sid"] != request.sid:
+            return
+        pending_challenges.pop(cid, None)
+        for sid in list(user_sids.get(ch["to_user_id"], set())):
+            emit("friend_challenge_closed", {"challenge_id": cid}, room=sid)
 
     @socketio.on("disconnect")
     def on_disconnect():
         sid = request.sid
         remove_from_queues(sid)
+        for cid, ch in list(pending_challenges.items()):
+            if ch["from_sid"] == sid:
+                pending_challenges.pop(cid, None)
+                for ts in list(user_sids.get(ch["to_user_id"], set())):
+                    emit("friend_challenge_closed", {"challenge_id": cid}, room=ts)
         for uid, sids in list(user_sids.items()):
             sids.discard(sid)
             if not sids:
