@@ -403,11 +403,14 @@ def create_auth_blueprint(
             conn.close()
 
         friends, incoming, outgoing = [], [], []
+        seen_friends: set[int] = set()
         for r in rows:
             other_id = r["friend_id"] if r["user_id"] == uid else r["user_id"]
             item = {"id": other_id, "username": r["username"], "elo": r["elo"]}
             if r["status"] == "accepted":
-                friends.append(item)
+                if other_id not in seen_friends:
+                    seen_friends.add(other_id)
+                    friends.append(item)
             elif r["friend_id"] == uid:
                 incoming.append(item)
             else:
