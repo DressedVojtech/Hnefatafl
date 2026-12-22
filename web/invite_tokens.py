@@ -14,7 +14,7 @@ def sign_invite(payload: dict[str, Any]) -> str:
 
 def verify_invite(token: str, max_age_seconds: int = 86400) -> dict[str, Any]:
     try:
-        data = _serializer().loads(token, max_age_seconds=max_age_seconds)
+        data = _serializer().loads(token, max_age=max_age_seconds)
     except SignatureExpired as exc:
         raise ValueError("Invite link expired") from exc
     except BadSignature as exc:
