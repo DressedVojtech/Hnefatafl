@@ -26,4 +26,4 @@ COPY --from=web-builder /static ./web/static
 RUN mkdir -p /app/data && chmod +x /app/build/hnefatafl_engine
 
 EXPOSE 5000
-CMD ["python3", "web/app.py"]
+CMD ["python3", "-m", "web.app"]
