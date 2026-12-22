@@ -1,0 +1,17 @@
+services:
+  hnefatafl:
+    build: .
+    container_name: hnefatafl
+    restart: unless-stopped
+    ports:
+      - "5050:5000"
+    environment:
+      - SECRET_KEY=${SECRET_KEY}
+      - APP_URL=https://hnefatafl.valhalla-server.org
+      - SMTP_HOST=smtp.gmail.com
+      - SMTP_PORT=587
+      - SMTP_USER=hnefatafl.no.reply@gmail.com
+      - SMTP_PASS=${SMTP_PASS}
+      - SMTP_FROM=hnefatafl.no.reply@gmail.com
+    volumes:
+      - ./data:/app/data

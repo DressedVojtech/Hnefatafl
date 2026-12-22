@@ -1,0 +1,8 @@
+services:
+  hnefatafl-proxy:
+    image: nginx:alpine
+    container_name: hnefatafl-proxy
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./proxy/nginx.conf:/etc/nginx/nginx.conf:ro

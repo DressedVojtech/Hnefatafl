@@ -1,0 +1,15 @@
+services:
+  hnefatafl-green:
+    build: .
+    container_name: hnefatafl-green
+    env_file:
+      - .env
+    restart: unless-stopped
+    stop_grace_period: 45s
+    ports:
+      - "127.0.0.1:5052:5000"
+    volumes:
+      - hnefatafl_data:/app/data
+volumes:
+  hnefatafl_data:
+    external: true
