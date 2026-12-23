@@ -101,16 +101,15 @@ def create_games_blueprint(
         try:
             rows = conn.execute(
                 """
-                SELECT COALESCE(game_uid, id) AS game_uid, rules, time_sec, is_rated, mode, side,
+                SELECT game_uid, rules, time_sec, is_rated, mode, side,
                        opponent_name, opponent_elo, attackers_name, defenders_name,
-                       attackers_elo, defenders_elo, result, reason,
-                       COALESCE(moves_json, moves) AS moves_json, created_at
+                       attackers_elo, defenders_elo, result, reason, moves_json, created_at
                 FROM games
-                WHERE user_id = ? OR owner_id = ? OR attackers_id = ? OR defenders_id = ?
-                ORDER BY created_at DESC
+                WHERE user_id = ?
+                ORDER BY id DESC
                 LIMIT 100
                 """,
-                (uid, uid, uid, uid),
+                (uid,),
             ).fetchall()
         finally:
             conn.close()
