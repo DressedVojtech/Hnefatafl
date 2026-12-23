@@ -42,10 +42,15 @@ def ensure_games_columns(get_db: Callable) -> None:
         cols = {row["name"] for row in conn.execute("PRAGMA table_info(games)").fetchall()}
         migrations = {
             "game_uid": "TEXT",
+            "user_id": "INTEGER",
+            "side": "TEXT",
+            "opponent_name": "TEXT",
+            "opponent_elo": "INTEGER",
             "attackers_name": "TEXT",
             "defenders_name": "TEXT",
             "attackers_elo": "INTEGER",
             "defenders_elo": "INTEGER",
+            "moves_json": "TEXT",
             "pgn": "TEXT",
         }
         for col, col_type in migrations.items():
