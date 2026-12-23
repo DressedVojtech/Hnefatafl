@@ -276,7 +276,7 @@ export async function saveGameRecord(payload: SaveGamePayload): Promise<string |
   });
   if (!res.ok) return null;
   const data = await res.json();
-  return data.id ?? null;
+  return data.gameId ?? data.id ?? null;
 }
 
 

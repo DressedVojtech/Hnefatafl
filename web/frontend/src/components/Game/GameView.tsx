@@ -246,7 +246,12 @@ export function GameView({
           <button
             type="button"
             className="btn btn-primary unified-review-finish"
-            onClick={onExitReview}
+            onClick={() => {
+              onExitReview();
+              onCancelMatchmaking();
+              onSetLoadingText(null);
+              onSetScreen("setup");
+            }}
           >
             Finish Review
           </button>

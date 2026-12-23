@@ -164,11 +164,9 @@ export function useGamePersistence({
             result,
             reason: subtitle,
             moves: finalMoves,
-          }).catch(() => {});
+          }).catch(() => {}).finally(() => refreshUser());
         }
       }
-
-      refreshUser();
     },
     [refreshUser]
   );
