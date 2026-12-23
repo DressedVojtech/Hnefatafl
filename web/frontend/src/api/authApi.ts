@@ -1,3 +1,4 @@
+import { apiUrl } from "./config";
 export interface RatingEntry {
   time_sec: number;
   elo: number;
@@ -32,21 +33,21 @@ export interface EloHistoryPoint {
 }
 
 export async function getCurrentUser(): Promise<AuthUser | null> {
-  const res = await fetch("/api/auth/me", { credentials: "include" });
+  const res = await fetch(apiUrl("/api/auth/me"), { credentials: "include" });
   if (!res.ok) return null;
   const data = await res.json();
   return data.user ?? null;
 }
 
 export async function getEloHistory(rules = "copenhagen"): Promise<Record<string, EloHistoryPoint[]>> {
-  const res = await fetch("/api/profile/history", { credentials: "include" });
+  const res = await fetch(apiUrl("/api/profile/history"), { credentials: "include" });
   if (!res.ok) return {};
   const data = await res.json();
   return data.history ?? {};
 }
 
 export async function registerUser(username: string, email: string, password: string): Promise<{ message: string }> {
-  const res = await fetch("/api/auth/register", {
+  const res = await fetch(apiUrl("/api/auth/register"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -58,7 +59,7 @@ export async function registerUser(username: string, email: string, password: st
 }
 
 export async function loginUser(username: string, password: string): Promise<AuthUser> {
-  const res = await fetch("/api/auth/login", {
+  const res = await fetch(apiUrl("/api/auth/login"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -70,11 +71,11 @@ export async function loginUser(username: string, password: string): Promise<Aut
 }
 
 export async function logoutUser(): Promise<void> {
-  await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+  await fetch(apiUrl("/api/auth/logout"), { method: "POST", credentials: "include" });
 }
 
 export async function changePassword(oldPassword: string, newPassword: string): Promise<void> {
-  const res = await fetch("/api/profile/password", {
+  const res = await fetch(apiUrl("/api/profile/password"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -85,14 +86,14 @@ export async function changePassword(oldPassword: string, newPassword: string): 
 }
 
 export async function getFriends(): Promise<FriendUser[]> {
-  const res = await fetch("/api/friends", { credentials: "include" });
+  const res = await fetch(apiUrl("/api/friends"), { credentials: "include" });
   if (!res.ok) return [];
   const data = await res.json();
   return data.friends ?? [];
 }
 
 export async function addFriend(username: string): Promise<void> {
-  const res = await fetch("/api/friends/add", {
+  const res = await fetch(apiUrl("/api/friends/add"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -103,7 +104,7 @@ export async function addFriend(username: string): Promise<void> {
 }
 
 export async function removeFriend(friendId: number): Promise<void> {
-  await fetch("/api/friends/remove", {
+  await fetch(apiUrl("/api/friends/remove"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -113,7 +114,7 @@ export async function removeFriend(friendId: number): Promise<void> {
 
 
 export async function forgotPassword(email: string): Promise<string> {
-  const res = await fetch("/api/auth/forgot-password", {
+  const res = await fetch(apiUrl("/api/auth/forgot-password"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email })
@@ -124,7 +125,7 @@ export async function forgotPassword(email: string): Promise<string> {
 }
 
 export async function resetPassword(token: string, newPassword: string): Promise<void> {
-  const res = await fetch("/api/auth/reset-password", {
+  const res = await fetch(apiUrl("/api/auth/reset-password"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ token, newPassword })
@@ -134,7 +135,7 @@ export async function resetPassword(token: string, newPassword: string): Promise
 }
 
 export async function verifyEmail(token: string): Promise<AuthUser> {
-  const res = await fetch("/api/auth/verify-email", {
+  const res = await fetch(apiUrl("/api/auth/verify-email"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -147,7 +148,7 @@ export async function verifyEmail(token: string): Promise<AuthUser> {
 
 
 export async function checkPendingVerification(): Promise<AuthUser | null> {
-  const res = await fetch("/api/auth/check-pending", {
+  const res = await fetch(apiUrl("/api/auth/check-pending"), {
     method: "GET",
     credentials: "include"
   });
@@ -164,7 +165,7 @@ export interface FriendsOverview {
 }
 
 export async function getFriendsOverview(): Promise<FriendsOverview> {
-  const res = await fetch("/api/friends", { credentials: "include" });
+  const res = await fetch(apiUrl("/api/friends"), { credentials: "include" });
   if (!res.ok) return { friends: [], incoming: [], outgoing: [] };
   const data = await res.json();
   return {
@@ -175,7 +176,7 @@ export async function getFriendsOverview(): Promise<FriendsOverview> {
 }
 
 export async function respondFriendRequest(friendId: number, accept: boolean): Promise<void> {
-  const res = await fetch("/api/friends/respond", {
+  const res = await fetch(apiUrl("/api/friends/respond"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -211,14 +212,14 @@ export interface GameDetail extends GameHistoryItem {
 }
 
 export async function getGameHistory(): Promise<GameHistoryItem[]> {
-  const res = await fetch("/api/games/history", { credentials: "include" });
+  const res = await fetch(apiUrl("/api/games/history"), { credentials: "include" });
   if (!res.ok) return [];
   const data = await res.json();
   return data.games ?? [];
 }
 
 export async function getGameDetail(gameId: string): Promise<GameDetail | null> {
-  const res = await fetch(`/api/games/${encodeURIComponent(gameId)}`, { credentials: "include" });
+  const res = await fetch(apiUrl(`/api/games/${encodeURIComponent(gameId)}`), { credentials: "include" });
   if (!res.ok) return null;
   const data = await res.json();
   return data.game ?? null;
@@ -236,14 +237,14 @@ export interface PublicUserProfileResponse {
 export async function searchUsers(query: string): Promise<FriendUser[]> {
   const q = query.trim();
   if (!q) return [];
-  const res = await fetch(`/api/users/search?q=${encodeURIComponent(q)}`, { credentials: "include" });
+  const res = await fetch(apiUrl(`/api/users/search?q=${encodeURIComponent(q)}`), { credentials: "include" });
   if (!res.ok) return [];
   const data = await res.json();
   return data.users ?? [];
 }
 
 export async function getPublicUserProfile(username: string): Promise<PublicUserProfileResponse | null> {
-  const res = await fetch(`/api/users/${encodeURIComponent(username)}`, { credentials: "include" });
+  const res = await fetch(apiUrl(`/api/users/${encodeURIComponent(username)}`), { credentials: "include" });
   if (!res.ok) return null;
   return res.json();
 }
@@ -267,7 +268,7 @@ export interface SaveGamePayload {
 }
 
 export async function saveGameRecord(payload: SaveGamePayload): Promise<string | null> {
-  const res = await fetch("/api/games", {
+  const res = await fetch(apiUrl("/api/games"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -280,7 +281,7 @@ export async function saveGameRecord(payload: SaveGamePayload): Promise<string |
 
 
 export async function requestAccountDeletion(password: string): Promise<string> {
-  const res = await fetch("/api/profile/delete-request", {
+  const res = await fetch(apiUrl("/api/profile/delete-request"), {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
@@ -292,7 +293,7 @@ export async function requestAccountDeletion(password: string): Promise<string> 
 }
 
 export async function checkDeleteAccountToken(token: string): Promise<string> {
-  const res = await fetch(`/api/auth/delete-account/check?token=${encodeURIComponent(token)}`, {
+  const res = await fetch(apiUrl(`/api/auth/delete-account/check?token=${encodeURIComponent(token)}`), {
     credentials: "include",
   });
   const data = await res.json().catch(() => ({}));
@@ -301,7 +302,7 @@ export async function checkDeleteAccountToken(token: string): Promise<string> {
 }
 
 export async function confirmAccountDeletion(token: string): Promise<string> {
-  const res = await fetch("/api/auth/delete-account", {
+  const res = await fetch(apiUrl("/api/auth/delete-account"), {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },

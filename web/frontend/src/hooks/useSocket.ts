@@ -1,3 +1,4 @@
+import { API_BASE } from "../api/config";
 import { useEffect, useRef } from "react";
 import type { CustomRules, GameState, PlayerInfo, RuleVariant, Side } from "../types/game";
 import { io, Socket } from "socket.io-client";
@@ -41,7 +42,7 @@ export function useSocket(handlers: SocketHandlers, reconnectEpoch = 0) {
   const h = useRef(handlers);
   h.current = handlers;
   useEffect(() => {
-    const s = io({ transports: ["polling"], upgrade: false });
+    const s = io(API_BASE || undefined, { transports: ["polling"], upgrade: false, withCredentials: true });
     ref.current = s;
     s.on("connect", () => s.emit("register_user"));
     s.on("waiting_for_opponent", () => h.current.onWaiting());
