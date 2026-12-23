@@ -861,6 +861,9 @@ body,
 }
 
 .unified-review-nav .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   padding: 8px 6px;
   font-size: 14px;
