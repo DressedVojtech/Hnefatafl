@@ -72,6 +72,7 @@ export function GameView({
   activeTheory,
   isReviewMode,
   reviewPly,
+  reviewPositionsCount,
   selectedSquare,
   premove,
   arrows,
@@ -91,6 +92,7 @@ export function GameView({
   onResignOnline,
   onCancelMatchmaking,
   onPersistFinishedGame,
+  onExitReview,
   onSetLoadingText,
   onSetScreen,
   onSetBotPaused,
@@ -106,6 +108,8 @@ export function GameView({
   const activeModal: "resign" | "draw" | "abandon" | null = confirmAbandon
     ? "abandon"
     : confirmAction;
+
+  const maxPly = Math.max(0, reviewPositionsCount - 1);
 
   return (
     <section className="unified-game-app">
@@ -123,7 +127,21 @@ export function GameView({
         />
       </div>
 
-      <div className="unified-game-meta">{metaLine}</div>
+      {isReviewMode && (activeAnnotation || activeTheory) ? (
+        <div className="unified-review-info">
+          {activeAnnotation && (
+            <span
+              className="unified-review-badge"
+              style={{ color: activeAnnotation.color, background: activeAnnotation.bg }}
+            >
+              {activeAnnotation.symbol} {activeAnnotation.label}
+            </span>
+          )}
+          {activeTheory?.summary && <span>{activeTheory.summary}</span>}
+        </div>
+      ) : (
+        <div className="unified-game-meta">{metaLine}</div>
+      )}
 
       <div className="player-banner">
         <div className="player-info" style={{ gap: 10 }}>
@@ -175,39 +193,89 @@ export function GameView({
         </div>
       </div>
 
-      <div className="unified-game-actions">
-        <button
-          type="button"
-          className="btn"
-          disabled={isGameEnded}
-          onClick={() => onSetConfirmAction("draw")}
-        >
-          Offer draw
-        </button>
-        <button
-          type="button"
-          className="btn"
-          disabled={isGameEnded}
-          onClick={() => onSetConfirmAction("resign")}
-        >
-          Resign
-        </button>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            if (isGameEnded) {
-              onCancelMatchmaking();
-              onSetLoadingText(null);
-              onSetScreen("setup");
-            } else {
-              setConfirmAbandon(true);
-            }
-          }}
-        >
-          {isGameEnded ? "Setup" : "Abandon"}
-        </button>
-      </div>
+      {isReviewMode ? (
+        <div className="unified-review-controls">
+          <div className="unified-review-nav">
+            <button
+              type="button"
+              className="btn"
+              disabled={reviewPly <= 0}
+              onClick={() => onSelectPly(0)}
+              aria-label="First move"
+            >
+              {"|<"}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={reviewPly <= 0}
+              onClick={() => onSelectPly(Math.max(0, reviewPly - 1))}
+              aria-label="Previous move"
+            >
+              {"<"}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={reviewPly >= maxPly}
+              onClick={() => onSelectPly(Math.min(maxPly, reviewPly + 1))}
+              aria-label="Next move"
+            >
+              {">"}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={reviewPly >= maxPly}
+              onClick={() => onSelectPly(maxPly)}
+              aria-label="Last move"
+            >
+              {">|"}
+            </button>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary unified-review-finish"
+            onClick={onExitReview}
+          >
+            Finish Review
+          </button>
+        </div>
+      ) : (
+        <div className="unified-game-actions">
+          <button
+            type="button"
+            className="btn"
+            disabled={isGameEnded}
+            onClick={() => onSetConfirmAction("draw")}
+          >
+            Offer draw
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={isGameEnded}
+            onClick={() => onSetConfirmAction("resign")}
+          >
+            Resign
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              if (isGameEnded) {
+                onCancelMatchmaking();
+                onSetLoadingText(null);
+                onSetScreen("setup");
+              } else {
+                setConfirmAbandon(true);
+              }
+            }}
+          >
+            {isGameEnded ? "Setup" : "Abandon"}
+          </button>
+        </div>
+      )}
 
       <ConfirmModal
         visible={activeModal !== null}
