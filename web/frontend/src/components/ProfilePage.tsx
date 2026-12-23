@@ -349,7 +349,18 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenAut
               >
                 <div>
                   <div style={{ fontWeight: 600 }}>
-                    {g.attackers_name} vs {g.defenders_name}
+                    {(() => {
+                      const fmt = (name: string | null | undefined, elo: number | null | undefined) => {
+                        if (!name) return "";
+                        return elo != null && !name.includes(`(${elo})`) ? `${name} (${elo})` : name;
+                      };
+                      const ownerName = targetUsername || user?.username || "Player";
+                      if (g.mode === "vs_bot" && (g.attackers_name === "Attackers" || g.defenders_name === "Defenders")) {
+                        const opp = fmt(g.opponent_name || "Bot", g.opponent_elo);
+                        return g.side === "defenders" ? `${opp} vs ${ownerName}` : `${ownerName} vs ${opp}`;
+                      }
+                      return `${fmt(g.attackers_name, g.attackers_elo)} vs ${fmt(g.defenders_name, g.defenders_elo)}`;
+                    })()}
                   </div>
                   <div style={{ fontSize: 12, color: "#a8a29e" }}>
                     {g.rules} · {g.time_sec === 0 ? "Unlimited" : `${g.time_sec / 60} min`} · {g.result.replace("_", " ")} · {new Date(g.created_at).toLocaleString()}

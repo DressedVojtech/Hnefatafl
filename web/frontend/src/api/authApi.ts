@@ -190,6 +190,10 @@ export async function respondFriendRequest(friendId: number, accept: boolean): P
 
 
 export interface GameHistoryItem {
+  mode?: string | null;
+  side?: string | null;
+  opponent_name?: string | null;
+  opponent_elo?: number | null;
   id: string;
   rules: string;
   time_sec: number;

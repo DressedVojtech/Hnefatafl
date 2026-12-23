@@ -125,14 +125,21 @@ export function useGamePersistence({
       } else if (cfg.mode !== "online-random") {
         gameSavedRef.current = true;
         if (cfg.mode === "human-vs-bot-def" || cfg.mode === "human-vs-bot-att") {
+          const isAtt = cfg.mode === "human-vs-bot-def";
+          const myName = userRef.current.username;
+          const myElo = userRef.current.elo ?? null;
           void saveGameRecord({
             rules: cfg.rules,
             time_sec: cfg.timeSec,
             is_rated: false,
             mode: "vs_bot",
-            side: cfg.mode === "human-vs-bot-def" ? "attackers" : "defenders",
+            side: isAtt ? "attackers" : "defenders",
             opponent_name: `Bot (${botElo})`,
             opponent_elo: botElo,
+            attackers_name: isAtt ? myName : `Bot (${botElo})`,
+            defenders_name: isAtt ? `Bot (${botElo})` : myName,
+            attackers_elo: isAtt ? myElo : botElo,
+            defenders_elo: isAtt ? botElo : myElo,
             result,
             reason: subtitle,
             moves: finalMoves,
