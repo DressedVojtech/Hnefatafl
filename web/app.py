@@ -14,7 +14,26 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 app = Flask(__name__, static_folder="static", static_url_path="")
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "hnefatafl-dev-secret-change-me")
-socketio = SocketIO(app, cors_allowed_origins="*")
+app.config["SESSION_COOKIE_SAMESITE"] = os.environ.get("SESSION_COOKIE_SAMESITE", "None")
+app.config["SESSION_COOKIE_SECURE"] = os.environ.get("SESSION_COOKIE_SECURE", "true").lower() == "true"
+ALLOWED_ORIGINS = {"https://localhost", "capacitor://localhost", "http://localhost", "http://localhost:5173"}
+socketio = SocketIO(app, cors_allowed_origins=list(ALLOWED_ORIGINS) + ["https://hnefatafl.valhalla-server.org"])
+
+@app.after_request
+def _add_cors_headers(response):
+    origin = request.headers.get("Origin")
+    if origin in ALLOWED_ORIGINS:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Access-Control-Allow-Credentials"] = "true"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
+    return response
+
+@app.before_request
+def _handle_options():
+    if request.method == "OPTIONS" and request.path.startswith("/api/"):
+        return app.make_response(("", 204))
+
 
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
