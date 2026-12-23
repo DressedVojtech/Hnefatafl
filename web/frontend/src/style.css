@@ -708,3 +708,117 @@ body {
   border-color: #ffffff !important;
   font-weight: 700;
 }
+
+/* === Sjednocený herní layout bez scrollování === */
+.unified-game-app {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 54px);
+  max-height: calc(100dvh - 54px);
+  overflow: hidden;
+  padding: 0 8px 10px;
+  box-sizing: border-box;
+  gap: 6px;
+}
+
+/* Move bar jako rovný pruh zleva doprava bez zaoblených rohů */
+.unified-game-app .moves-bar-compact {
+  flex: 0 0 auto;
+  margin: 0 -8px;
+  padding: 0;
+  min-height: 30px;
+  max-height: 34px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  font-size: 12px;
+  border-radius: 0;
+  border-left: none;
+  border-right: none;
+}
+
+.unified-game-app .moves-bar-compact > *,
+.unified-game-app .moves-bar-compact .moves-bar {
+  border-radius: 0 !important;
+  border-left: none !important;
+  border-right: none !important;
+  margin: 0 !important;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Info text nalepený hned pod move bar, menší a šedý */
+.unified-game-meta {
+  flex: 0 0 auto;
+  margin-top: -3px;
+  padding: 0 2px;
+  text-align: center;
+  font-size: 11px;
+  color: #9ca3af;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.unified-game-app .player-banner {
+  flex: 0 0 auto;
+  padding: 4px 6px;
+  margin: 0;
+}
+
+.unified-board-slot {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.unified-board-slot .board {
+  max-height: 100%;
+  max-width: 100%;
+  aspect-ratio: 1 / 1;
+}
+
+.unified-game-actions {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.unified-game-actions .btn {
+  width: 100%;
+  padding: 9px 6px;
+  font-size: 13px;
+  white-space: nowrap;
+  text-align: center;
+}
+
+/* === Fix pro odstranění šedých pruhů a jakéhokoli scrollování ve hře === */
+html,
+body,
+#root {
+  margin: 0 !important;
+  padding: 0 !important;
+  height: 100dvh;
+  max-height: 100dvh;
+  background: #161512;
+  overflow: hidden;
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+}
+
+.unified-game-app {
+  flex: 1 1 auto !important;
+  height: auto !important;
+  max-height: none !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  padding: 0 8px 8px !important;
+  background: #161512;
+}

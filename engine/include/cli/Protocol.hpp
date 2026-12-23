@@ -14,6 +14,7 @@ public:
     Protocol();
 
     void loop();
+    std::string execute(const std::string& line);
 
 private:
     Board board_;

@@ -231,4 +231,18 @@ void Protocol::loop() {
     }
 }
 
+
+std::string Protocol::execute(const std::string& line) {
+    std::ostringstream oss;
+    std::streambuf* oldBuf = std::cout.rdbuf(oss.rdbuf());
+    try {
+        handleCommand(line);
+    } catch (...) {
+        std::cout.rdbuf(oldBuf);
+        throw;
+    }
+    std::cout.rdbuf(oldBuf);
+    return oss.str();
+}
+
 } // namespace hnefatafl

@@ -1,3 +1,4 @@
+import { OfflineGame } from "./components/OfflineGame";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentUser, logoutUser, type AuthUser } from "./api/authApi";
 import { analyzePosition, fetchState } from "./api/engineApi";
@@ -458,7 +459,9 @@ export function App() {
                 onOpenPlayerProfile={nav.openPlayerProfile}
                 onFriendsCountChange={setIncomingFriendsCount}
               />
-            ) : nav.screen === "setup" || !config ? (
+            ) : nav.playSub === "offline" ? (
+            <OfflineGame onExit={() => { nav.setPlaySub("online"); nav.setScreen("setup"); }} />
+          ) : nav.screen === "setup" || !config ? (
               <SetupScreen category={nav.playSub} isLoggedIn={Boolean(user)} onStart={handleStart}
   onOpenFriendChallenge={(o) => { if (!user) { setAuthOpen(true); return; } setFriendChallengeOpts(o); }}
   onCreateInvite={(o) => { setLoadingText("Creating invite link..."); socket.createFriendRoom({ rules: o.rules, time_sec: o.timeSec, side: o.side }); }} />

@@ -1,10 +1,11 @@
+import { isOfflineEngineAvailable } from "../api/offlineEngine";
 import "../styles/sidebar-accordion.css";
 import { PlayerSearch } from "./PlayerSearch";
 import { useEffect, useMemo, useState } from "react";
 import { SidebarAccordion, NavCategory } from "./SidebarAccordion";
 
 export type NavSection = "play" | "profile" | "history";
-export type PlaySub = "online" | "bot" | "friend" | "local" | "bvb";
+export type PlaySub = "online" | "bot" | "friend" | "local" | "bvb" | "offline";
 export type ProfileSub = "elo" | "history" | "friends" | "password";
 
 interface Props {
@@ -56,6 +57,7 @@ export function AppSidebar({
           { id: "bot", label: "Play vs Bot" },
           { id: "friend", label: "Play with Friend" },
           { id: "local", label: "Local 2 Players" },
+          ...(isOfflineEngineAvailable() ? [{ id: "offline", label: "Offline vs Bot" }] : []),
           { id: "bvb", label: "Bot vs Bot" },
         ],
       },

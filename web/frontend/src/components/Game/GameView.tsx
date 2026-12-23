@@ -1,12 +1,10 @@
-import type { MutableRefObject, RefObject } from "react";
+import { useState, type MutableRefObject, type RefObject } from "react";
 import type { GameConfig, GameState, Side } from "../../types/game";
 import type { MoveAnnotation } from "../../utils/moveClassifier";
 import { formatClock } from "../../utils/gameFormatters";
 import { Board } from "../Board/Board";
-import { EvalBar } from "../Board/EvalBar";
 import { RoleIcon } from "../Board/RoleIcon";
 import { ConfirmModal } from "../Modals/ConfirmModal";
-import { Sidebar } from "../Sidebar/Sidebar";
 import { MovesBar } from "./MovesBar";
 
 interface TheorySummary {
@@ -74,7 +72,6 @@ export function GameView({
   activeTheory,
   isReviewMode,
   reviewPly,
-  reviewPositionsCount,
   selectedSquare,
   premove,
   arrows,
@@ -82,13 +79,10 @@ export function GameView({
   defendersTime,
   attLabel,
   defLabel,
-  statusText,
   isGameEnded,
   isOnline,
-  botPaused,
   confirmAction,
   configRef,
-  gameSavedRef,
   onSelectPly,
   onSquareClick,
   onSquareMouseDown,
@@ -97,167 +91,189 @@ export function GameView({
   onResignOnline,
   onCancelMatchmaking,
   onPersistFinishedGame,
-  onEnterReview,
-  onExitReview,
   onSetLoadingText,
   onSetScreen,
   onSetBotPaused,
-  onSetMoves,
-  onSetMoveNotations,
   onSetGameOver,
-  onLoadState,
-  onStart,
 }: GameViewProps) {
+  const [confirmAbandon, setConfirmAbandon] = useState(false);
+
+  const variantTitle = config.rules.replace("_", " ");
+  const metaLine = `${variantTitle.charAt(0).toUpperCase() + variantTitle.slice(1)} · ${
+    config.rated ? "Rated" : "Casual"
+  } · ${config.timeSec === 0 ? "Unlimited" : `${config.timeSec / 60} min`}`;
+
+  const activeModal: "resign" | "draw" | "abandon" | null = confirmAbandon
+    ? "abandon"
+    : confirmAction;
+
   return (
-    <section className="app">
-      <main className="board-area">
-        <EvalBar score={displayState?.evalScore ?? 0} visible={isReviewMode} />
-        <div className="board-wrapper">
-          <div className="player-banner">
-            <div className="player-info" style={{ gap: 10 }}>
-              <RoleIcon side="attackers" />
-              <span className="player-name">{attLabel}</span>
-              {displayState?.sideToMove === "attackers" && <span className="turn-badge">TO MOVE</span>}
-            </div>
-            <div className={`clock${displayState?.sideToMove === "attackers" && !isGameEnded ? " active-clock" : ""}`}>
-              {formatClock(attackersTime, config.timeSec === 0)}
-            </div>
-          </div>
+    <section className="unified-game-app">
+      <div className="moves-bar-compact">
+        <MovesBar
+          movesBarRef={movesBarRef}
+          moves={moves}
+          moveNotations={moveNotations}
+          moveAnnotations={moveAnnotations}
+          activeAnnotation={activeAnnotation}
+          activeTheory={activeTheory}
+          isReviewMode={isReviewMode}
+          reviewPly={reviewPly}
+          onSelectPly={onSelectPly}
+        />
+      </div>
 
-          <MovesBar
-            movesBarRef={movesBarRef}
-            moves={moves}
-            moveNotations={moveNotations}
-            moveAnnotations={moveAnnotations}
-            activeAnnotation={activeAnnotation}
-            activeTheory={activeTheory}
-            isReviewMode={isReviewMode}
-            reviewPly={reviewPly}
-            onSelectPly={onSelectPly}
-          />
+      <div className="unified-game-meta">{metaLine}</div>
 
-          {displayState && (
-            <Board
-              state={displayState}
-              lastMove={lastMove}
-              selectedSquare={selectedSquare}
-              premove={premove}
-              reviewBestMove={displayState.bestMove}
-              userArrows={arrows as never}
-              isReviewMode={isReviewMode}
-              squareBadge={
-                isReviewMode && activeAnnotation && lastMove
-                  ? {
-                      square: lastMove.split("-")[1] ?? "",
-                      symbol: activeAnnotation.symbol,
-                      label: activeAnnotation.label,
-                      color: activeAnnotation.color,
-                      bg: activeAnnotation.bg,
-                    }
-                  : null
-              }
-              onSquareClick={onSquareClick}
-              onSquareMouseDown={onSquareMouseDown}
-              onSquareMouseUp={onSquareMouseUp}
-            />
-          )}
-
-          <div className="player-banner">
-            <div className="player-info" style={{ gap: 10 }}>
-              <RoleIcon side="defenders" />
-              <span className="player-name">{defLabel}</span>
-              {displayState?.sideToMove === "defenders" && <span className="turn-badge">TO MOVE</span>}
-            </div>
-            <div className={`clock${displayState?.sideToMove === "defenders" && !isGameEnded ? " active-clock" : ""}`}>
-              {formatClock(defendersTime, config.timeSec === 0)}
-            </div>
-          </div>
-
-          <ConfirmModal
-            visible={confirmAction !== null}
-            title={confirmAction === "resign" ? "Resign game?" : "Offer a draw?"}
-            message={
-              confirmAction === "resign"
-                ? "Are you sure you want to resign? This counts as a loss."
-                : "Are you sure you want to offer a draw to your opponent?"
-            }
-            confirmLabel={confirmAction === "resign" ? "Resign" : "Offer Draw"}
-            onCancel={() => onSetConfirmAction(null)}
-            onConfirm={() => {
-              if (confirmAction === "resign") {
-                if (isOnline) {
-                  onResignOnline();
-                } else {
-                  const cfg = configRef.current;
-                  const loser: Side =
-                    cfg?.mode === "human-vs-bot-def"
-                      ? "attackers"
-                      : cfg?.mode === "human-vs-bot-att"
-                        ? "defenders"
-                        : (state?.sideToMove ?? "attackers");
-                  if (loser === "attackers") {
-                    onSetBotPaused(true);
-                    onSetGameOver({ title: "Defenders Win!", subtitle: "Attackers resigned.", showModal: true });
-                    onPersistFinishedGame("Defenders Win!", "Attackers resigned.");
-                  } else {
-                    onSetBotPaused(true);
-                    onSetGameOver({ title: "Attackers Win!", subtitle: "Defenders resigned.", showModal: true });
-                    onPersistFinishedGame("Attackers Win!", "Defenders resigned.");
-                  }
-                }
-              }
-              if (confirmAction === "draw") {
-                onSetBotPaused(true);
-                onSetGameOver({ title: "Draw!", subtitle: "Draw by agreement.", showModal: true });
-                onPersistFinishedGame("Draw!", "Draw by agreement.");
-              }
-              onSetConfirmAction(null);
-            }}
-          />
+      <div className="player-banner">
+        <div className="player-info" style={{ gap: 10 }}>
+          <RoleIcon side="attackers" />
+          <span className="player-name">{attLabel}</span>
+          {displayState?.sideToMove === "attackers" && <span className="turn-badge">TO MOVE</span>}
         </div>
-      </main>
+        <div className={`clock${displayState?.sideToMove === "attackers" && !isGameEnded ? " active-clock" : ""}`}>
+          {formatClock(attackersTime, config.timeSec === 0)}
+        </div>
+      </div>
 
-      <Sidebar
-        variantTitle={config.rules.replace("_", " ")}
-        matchSubtitle={`${config.rated ? "Rated" : "Casual"} · ${config.timeSec === 0 ? "Unlimited" : `${config.timeSec / 60} min`}`}
-        statusText={
-          isReviewMode && displayState
-            ? `Review | Eval ${displayState.evalScore} | Best: ${displayState.bestMove ?? "none"}`
-            : statusText
+      <div className="unified-board-slot">
+        {displayState && (
+          <Board
+            state={displayState}
+            lastMove={lastMove}
+            selectedSquare={selectedSquare}
+            premove={premove}
+            reviewBestMove={displayState.bestMove}
+            userArrows={arrows as never}
+            isReviewMode={isReviewMode}
+            squareBadge={
+              isReviewMode && activeAnnotation && lastMove
+                ? {
+                    square: lastMove.split("-")[1] ?? "",
+                    symbol: activeAnnotation.symbol,
+                    label: activeAnnotation.label,
+                    color: activeAnnotation.color,
+                    bg: activeAnnotation.bg,
+                  }
+                : null
+            }
+            onSquareClick={onSquareClick}
+            onSquareMouseDown={onSquareMouseDown}
+            onSquareMouseUp={onSquareMouseUp}
+          />
+        )}
+      </div>
+
+      <div className="player-banner">
+        <div className="player-info" style={{ gap: 10 }}>
+          <RoleIcon side="defenders" />
+          <span className="player-name">{defLabel}</span>
+          {displayState?.sideToMove === "defenders" && <span className="turn-badge">TO MOVE</span>}
+        </div>
+        <div className={`clock${displayState?.sideToMove === "defenders" && !isGameEnded ? " active-clock" : ""}`}>
+          {formatClock(defendersTime, config.timeSec === 0)}
+        </div>
+      </div>
+
+      <div className="unified-game-actions">
+        <button
+          type="button"
+          className="btn"
+          disabled={isGameEnded}
+          onClick={() => onSetConfirmAction("draw")}
+        >
+          Offer draw
+        </button>
+        <button
+          type="button"
+          className="btn"
+          disabled={isGameEnded}
+          onClick={() => onSetConfirmAction("resign")}
+        >
+          Resign
+        </button>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            if (isGameEnded) {
+              onCancelMatchmaking();
+              onSetLoadingText(null);
+              onSetScreen("setup");
+            } else {
+              setConfirmAbandon(true);
+            }
+          }}
+        >
+          {isGameEnded ? "Setup" : "Abandon"}
+        </button>
+      </div>
+
+      <ConfirmModal
+        visible={activeModal !== null}
+        title={
+          activeModal === "resign"
+            ? "Resign game?"
+            : activeModal === "draw"
+              ? "Offer a draw?"
+              : "Abandon game?"
         }
-        pvText={displayState?.pv.length ? `PV: ${displayState.pv.join(" ")}` : ""}
-        reviewBadge={null}
-        movesCount={moves.length}
-        activePly={isReviewMode ? reviewPly : moves.length}
-        isReviewMode={isReviewMode}
-        isGameEnded={isGameEnded}
-        isBotVsBot={config.mode === "bot-vs-bot"}
-        isCasual={!config.rated}
-        botPaused={botPaused}
-        onAbandon={() => {
-          if (!isGameEnded && !confirm("Abandon this game?")) return;
-          if (!isGameEnded && isOnline) onResignOnline();
-          onCancelMatchmaking();
-          onSetLoadingText(null);
-          onSetScreen("setup");
+        message={
+          activeModal === "resign"
+            ? "Are you sure you want to resign? This counts as a loss."
+            : activeModal === "draw"
+              ? "Are you sure you want to offer a draw to your opponent?"
+              : "Are you sure you want to abandon this game and return to setup?"
+        }
+        confirmLabel={
+          activeModal === "resign"
+            ? "Resign"
+            : activeModal === "draw"
+              ? "Offer Draw"
+              : "Abandon"
+        }
+        onCancel={() => {
+          setConfirmAbandon(false);
+          onSetConfirmAction(null);
         }}
-        onReview={onEnterReview}
-        onExitReview={onExitReview}
-        onExportPgn={() => alert(`Moves:\n${moveNotations.join(" ")}`)}
-        onOfferDraw={() => onSetConfirmAction("draw")}
-        onResign={() => onSetConfirmAction("resign")}
-        onToggleBot={() => onSetBotPaused((p) => !p)}
-        onOfferTakeback={() => {
-          if (isOnline || !moves.length) return;
-          const next = moves.slice(0, -1);
-          onSetMoves(next);
-          onSetMoveNotations((prev) => prev.slice(0, next.length));
-          gameSavedRef.current = false;
-          onSetGameOver(null);
-          onLoadState(next, config);
+        onConfirm={() => {
+          if (activeModal === "abandon") {
+            setConfirmAbandon(false);
+            if (!isGameEnded && isOnline) onResignOnline();
+            onCancelMatchmaking();
+            onSetLoadingText(null);
+            onSetScreen("setup");
+            return;
+          }
+          if (activeModal === "resign") {
+            if (isOnline) {
+              onResignOnline();
+            } else {
+              const cfg = configRef.current;
+              const loser: Side =
+                cfg?.mode === "human-vs-bot-def"
+                  ? "attackers"
+                  : cfg?.mode === "human-vs-bot-att"
+                    ? "defenders"
+                    : (state?.sideToMove ?? "attackers");
+              if (loser === "attackers") {
+                onSetBotPaused(true);
+                onSetGameOver({ title: "Defenders Win!", subtitle: "Attackers resigned.", showModal: true });
+                onPersistFinishedGame("Defenders Win!", "Attackers resigned.");
+              } else {
+                onSetBotPaused(true);
+                onSetGameOver({ title: "Attackers Win!", subtitle: "Defenders resigned.", showModal: true });
+                onPersistFinishedGame("Attackers Win!", "Defenders resigned.");
+              }
+            }
+          }
+          if (activeModal === "draw") {
+            onSetBotPaused(true);
+            onSetGameOver({ title: "Draw!", subtitle: "Draw by agreement.", showModal: true });
+            onPersistFinishedGame("Draw!", "Draw by agreement.");
+          }
+          onSetConfirmAction(null);
         }}
-        onRematch={() => onStart(config)}
-        onJumpPly={(ply) => onSelectPly(Math.max(0, Math.min(reviewPositionsCount - 1, ply)))}
       />
     </section>
   );

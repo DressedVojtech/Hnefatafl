@@ -62,3 +62,70 @@
     padding: 6px 10px;
   }
 }
+
+/* === Sjednocený herní layout bez scrollování === */
+.unified-game-app {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 54px);
+  max-height: calc(100dvh - 54px);
+  overflow: hidden;
+  padding: 6px 8px 8px;
+  box-sizing: border-box;
+  gap: 5px;
+}
+
+.unified-game-app .moves-bar-compact {
+  flex: 0 0 auto;
+  min-height: 28px;
+  max-height: 32px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  font-size: 12px;
+  padding: 2px 6px;
+}
+
+.unified-game-meta {
+  flex: 0 0 auto;
+  text-align: center;
+  font-size: 11px;
+  color: #a8a29e;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.unified-game-app .player-banner {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  margin: 0;
+}
+
+.unified-board-slot {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.unified-board-slot .board {
+  max-height: 100%;
+  max-width: 100%;
+  aspect-ratio: 1 / 1;
+}
+
+.unified-game-actions {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.unified-game-actions .btn {
+  padding: 8px 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
