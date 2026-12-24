@@ -2,6 +2,7 @@ import { useState, type MutableRefObject, type RefObject } from "react";
 import type { GameConfig, GameState, Side } from "../../types/game";
 import type { MoveAnnotation } from "../../utils/moveClassifier";
 import { formatClock } from "../../utils/gameFormatters";
+import { apiUrl } from "../../api/config";
 import { Board } from "../Board/Board";
 import { RoleIcon } from "../Board/RoleIcon";
 import { ConfirmModal } from "../Modals/ConfirmModal";
@@ -32,6 +33,8 @@ interface GameViewProps {
   defendersTime: number;
   attLabel: string;
   defLabel: string;
+  attAvatarUrl?: string | null;
+  defAvatarUrl?: string | null;
   statusText: string;
   isGameEnded: boolean;
   isOnline: boolean;
@@ -80,6 +83,8 @@ export function GameView({
   defendersTime,
   attLabel,
   defLabel,
+  attAvatarUrl,
+  defAvatarUrl,
   isGameEnded,
   isOnline,
   confirmAction,
@@ -144,8 +149,15 @@ export function GameView({
       )}
 
       <div className="player-banner">
-        <div className="player-info" style={{ gap: 10 }}>
-          <RoleIcon side="attackers" />
+        <div className="player-info" style={{ gap: 8 }}>
+          <span title="Attackers" style={{ fontSize: 16, lineHeight: 1, width: 20, textAlign: "center" }}>⚔</span>
+          <div style={{ width: 32, height: 32, borderRadius: 6, overflow: "hidden", background: "#292524", border: "1px solid #44403c", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, fontSize: 14, fontWeight: 600, color: "#d6d3d1" }}>
+            {attAvatarUrl ? (
+              <img src={apiUrl(attAvatarUrl)} alt={attLabel} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+            ) : (
+              attLabel.slice(0, 1).toUpperCase()
+            )}
+          </div>
           <span className="player-name">{attLabel}</span>
           {displayState?.sideToMove === "attackers" && <span className="turn-badge">TO MOVE</span>}
         </div>
@@ -183,8 +195,15 @@ export function GameView({
       </div>
 
       <div className="player-banner">
-        <div className="player-info" style={{ gap: 10 }}>
-          <RoleIcon side="defenders" />
+        <div className="player-info" style={{ gap: 8 }}>
+          <span title="Defenders" style={{ fontSize: 16, lineHeight: 1, width: 20, textAlign: "center" }}>🛡</span>
+          <div style={{ width: 32, height: 32, borderRadius: 6, overflow: "hidden", background: "#292524", border: "1px solid #44403c", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, fontSize: 14, fontWeight: 600, color: "#d6d3d1" }}>
+            {defAvatarUrl ? (
+              <img src={apiUrl(defAvatarUrl)} alt={defLabel} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+            ) : (
+              defLabel.slice(0, 1).toUpperCase()
+            )}
+          </div>
           <span className="player-name">{defLabel}</span>
           {displayState?.sideToMove === "defenders" && <span className="turn-badge">TO MOVE</span>}
         </div>
