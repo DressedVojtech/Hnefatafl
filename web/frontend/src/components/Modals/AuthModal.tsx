@@ -18,6 +18,7 @@ export function AuthModal({ visible, onClose, onSuccess }: Props) {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -56,7 +57,7 @@ export function AuthModal({ visible, onClose, onSuccess }: Props) {
         setInfo(res.message + " This window will sign you in automatically once verified.");
         setWaitingVerify(true);
       } else {
-        const user = await loginUser(username.trim(), password);
+        const user = await loginUser(username.trim(), password, rememberMe);
         onSuccess(user);
         onClose();
       }
@@ -123,6 +124,16 @@ export function AuthModal({ visible, onClose, onSuccess }: Props) {
           {error && <div style={{ color: "#f87171", fontSize: 13 }}>{error}</div>}
           {info && <div style={{ color: "#a3e635", fontSize: 13 }}>{info}</div>}
 
+          {mode === "login" && (
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "#d6d3d1", cursor: "pointer", marginBottom: 10 }}>
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+              />
+              Remember me
+            </label>
+          )}
           <button type="submit" className="btn btn-primary" disabled={submitting}>
             {submitting
               ? "Please wait..."
