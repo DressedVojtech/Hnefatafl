@@ -17,13 +17,20 @@ elif [ -x "$ROOT/venv/bin/python" ]; then
   PYTHON="$ROOT/venv/bin/python"
 fi
 
-echo "==> 1/3 Kontroluji a stavím frontend (tsc + vite)..."
+echo "==> 1/5 Kontroluji a stavím frontend (tsc + vite)..."
 (cd web/frontend && npm run build)
 
-echo "==> 2/3 Spouštím backend + E2E testy (tests/) přes $PYTHON..."
+echo "==> 2/5 Spouštím backend + E2E testy (tests/) přes $PYTHON..."
 "$PYTHON" -m unittest discover -s tests -v
 
-echo "==> 3/3 Všechny testy prošly, vytvářím commit..."
+echo "==> 3/5 Všechny testy prošly, vytvářím commit..."
 git add -A
 git commit -m "$MSG"
-echo "Hotovo: commit '$MSG' vytvořen."
+
+echo "==> 4/5 Pushuji na GitHub..."
+git push
+
+echo "==> 5/5 Stavím APK a instaluji na telefon..."
+(cd app && npm run apk && adb -s RFCY114KEDR install -r android/app/build/outputs/apk/debug/app-debug.apk)
+
+echo "Hotovo: commit '$MSG' vytvořen, pushnutý a nainstalovaný na telefon."
