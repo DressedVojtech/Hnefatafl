@@ -16,6 +16,8 @@ app = Flask(__name__, static_folder="static", static_url_path="")
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "hnefatafl-dev-secret-change-me")
 app.config["SESSION_COOKIE_SAMESITE"] = os.environ.get("SESSION_COOKIE_SAMESITE", "None")
 app.config["SESSION_COOKIE_SECURE"] = os.environ.get("SESSION_COOKIE_SECURE", "true").lower() == "true"
+from datetime import timedelta
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=30)
 ALLOWED_ORIGINS = {"https://localhost", "capacitor://localhost", "http://localhost", "http://localhost:5173"}
 socketio = SocketIO(app, cors_allowed_origins=list(ALLOWED_ORIGINS) + ["https://hnefatafl.valhalla-server.org"])
 

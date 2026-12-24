@@ -5,12 +5,12 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENGINE_PATH = os.environ.get("ENGINE_PATH", os.path.join(BASE_DIR, "build", "hnefatafl_engine"))
 
 try:
-    from web.bot_weakener import weaken_bot_move_choice as _weaken_bot_move_choice
+    from web.bot_weakener import choose_bot_move as _choose_bot_move
 except Exception:
     try:
-        from bot_weakener import weaken_bot_move_choice as _weaken_bot_move_choice
+        from bot_weakener import choose_bot_move as _choose_bot_move
     except Exception:
-        _weaken_bot_move_choice = None
+        _choose_bot_move = None
 
 
 def build_rules_command(rules: str, custom_rules: dict | None = None) -> str:

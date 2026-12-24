@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
 import { saveGameRecord, type AuthUser } from "../api/authApi";
+import { addOfflineGame } from "../api/offlineGames";
 import type { GameConfig, PlayerInfo, Side } from "../types/game";
 import { estimateBotElo, recordGuestGame } from "../utils/guestElo";
 
@@ -143,7 +144,15 @@ export function useGamePersistence({
             result,
             reason: subtitle,
             moves: finalMoves,
-          }).catch(() => {});
+          }).catch(() => {
+            addOfflineGame({
+              rules: cfg.rules,
+              moves: finalMoves,
+              result,
+              playerSide: isAtt ? "attackers" : "defenders",
+              botDepth: cfg.depth ?? 1,
+            });
+          });
         } else if (cfg.mode === "human-vs-human") {
           void saveGameRecord({
             rules: cfg.rules,

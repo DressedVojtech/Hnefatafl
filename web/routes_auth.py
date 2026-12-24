@@ -86,6 +86,7 @@ def create_auth_blueprint(
 
         ensure_user_ratings(uid)
         ensure_user_mode_ratings(uid)
+        session.permanent = bool(data.get("remember", True))
         session["user_id"] = uid
         return jsonify({"user": get_user_dict(uid)})
 
