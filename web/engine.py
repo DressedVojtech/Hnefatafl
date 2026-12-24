@@ -104,17 +104,6 @@ def parse_single_block(lines: list[str], rules: object = None) -> dict:
                 best_move = bm
 
     resolved_best = best_move
-    if (
-        _weaken_bot_move_choice is not None
-        and isinstance(rules, dict)
-        and rules.get("bot_elo") is not None
-        and int(rules.get("bot_elo", 1200)) <= 500
-    ):
-        resolved_best = _weaken_bot_move_choice(
-            int(rules.get("bot_elo", 1200)),
-            best_move,
-            [best_move] if best_move else [],
-        )
 
     return {
         "board": board_rows,
