@@ -17,11 +17,11 @@ elif [ -x "$ROOT/venv/bin/python" ]; then
   PYTHON="$ROOT/venv/bin/python"
 fi
 
-echo "==> 1/3 Spouštím backend testy (tests/) přes $PYTHON..."
-"$PYTHON" -m unittest discover -s tests -v
-
-echo "==> 2/3 Kontroluji frontend build (tsc + vite)..."
+echo "==> 1/3 Kontroluji a stavím frontend (tsc + vite)..."
 (cd web/frontend && npm run build)
+
+echo "==> 2/3 Spouštím backend + E2E testy (tests/) přes $PYTHON..."
+"$PYTHON" -m unittest discover -s tests -v
 
 echo "==> 3/3 Všechny testy prošly, vytvářím commit..."
 git add -A
