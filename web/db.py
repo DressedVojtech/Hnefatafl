@@ -31,10 +31,19 @@ def init_db():
                 wins INTEGER NOT NULL DEFAULT 0,
                 losses INTEGER NOT NULL DEFAULT 0,
                 draws INTEGER NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                avatar_url TEXT
             )
             """
         )
+        conn.execute(
+            """
+            """
+        )
+        try:
+            conn.execute("ALTER TABLE users ADD COLUMN avatar_url TEXT")
+        except Exception:
+            pass
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS user_ratings (
@@ -268,7 +277,7 @@ def get_user_dict(user_id: int) -> dict | None:
     ensure_user_ratings(user_id)
     with get_db() as conn:
         row = conn.execute(
-            "SELECT id, username, elo, wins, losses, draws, created_at FROM users WHERE id = ?",
+            "SELECT id, username, elo, wins, losses, draws, created_at, avatar_url FROM users WHERE id = ?",
             (user_id,),
         ).fetchone()
         if not row:

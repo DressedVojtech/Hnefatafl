@@ -176,6 +176,60 @@ def create_auth_blueprint(
         session.pop("user_id", None)
         return jsonify({"ok": True})
 
+
+    @bp.route("/api/avatars/<path:filename>", methods=["GET"])
+    def get_avatar(filename):
+        import os
+        from flask import send_from_directory
+        avatar_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "avatars")
+        return send_from_directory(avatar_dir, filename)
+
+    @bp.route("/api/profile/avatar", methods=["POST"])
+    def upload_avatar():
+        import base64, os, time
+        uid = session.get("user_id")
+        if not uid:
+            return jsonify({"error": "Not authenticated."}), 401
+
+        data = request.get_json(silent=True) or {}
+        data_url = data.get("image") or ""
+        if not data_url.startswith(("data:image/webp;base64,", "data:image/jpeg;base64,", "data:image/png;base64,")):
+            return jsonify({"error": "Invalid image format."}), 400
+
+        header, b64 = data_url.split(",", 1)
+        ext = "webp" if "webp" in header else ("png" if "png" in header else "jpg")
+        try:
+            raw = base64.b64decode(b64)
+        except Exception:
+            return jsonify({"error": "Invalid base64 image."}), 400
+
+        if len(raw) > 2 * 1024 * 1024:
+            return jsonify({"error": "Image too large (max 2 MB)."}), 400
+
+        avatar_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "avatars")
+        os.makedirs(avatar_dir, exist_ok=True)
+        for old_ext in ("webp", "jpg", "png"):
+            old_path = os.path.join(avatar_dir, f"{uid}.{old_ext}")
+            if os.path.exists(old_path):
+                try:
+                    os.remove(old_path)
+                except OSError:
+                    pass
+
+        filename = f"{uid}.{ext}"
+        with open(os.path.join(avatar_dir, filename), "wb") as f:
+            f.write(raw)
+
+        avatar_url = f"/api/avatars/{filename}?v={int(time.time())}"
+        conn = get_db()
+        try:
+            conn.execute("UPDATE users SET avatar_url = ? WHERE id = ?", (avatar_url, uid))
+            conn.commit()
+        finally:
+            conn.close()
+
+        return jsonify({"avatar_url": avatar_url, "user": get_user_dict(uid)})
+
     @bp.route("/api/profile/history", methods=["GET"])
     def profile_history():
         uid = session.get("user_id")

@@ -16,6 +16,7 @@ export interface AuthUser {
   draws: number;
   ratings?: Record<string, RatingEntry>;
   created_at?: string;
+  avatar_url?: string | null;
 }
 
 export interface FriendUser {
@@ -315,4 +316,31 @@ export async function confirmAccountDeletion(token: string): Promise<string> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "Failed to delete account.");
   return data.message || "Account permanently deleted.";
+}
+
+export async function uploadAvatar(file: File): Promise<AuthUser> {
+  const bitmap = await createImageBitmap(file);
+  const size = Math.min(bitmap.width, bitmap.height);
+  const sx = (bitmap.width - size) / 2;
+  const sy = (bitmap.height - size) / 2;
+  const outSize = Math.min(500, size);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = outSize;
+  canvas.height = outSize;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas not supported.");
+  ctx.drawImage(bitmap, sx, sy, size, size, 0, 0, outSize, outSize);
+  bitmap.close();
+
+  const image = canvas.toDataURL("image/webp", 0.85);
+  const res = await fetch(apiUrl("/api/profile/avatar"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ image }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Avatar upload failed.");
+  return data.user;
 }

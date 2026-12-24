@@ -23,3 +23,5 @@ target_compile_options(hnefatafl_jni PRIVATE -O3 -Wall)
 
 find_library(log-lib log)
 target_link_libraries(hnefatafl_jni ${log-lib})
+
+target_link_options(hnefatafl_jni PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")

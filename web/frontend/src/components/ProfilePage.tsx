@@ -27,6 +27,8 @@ import {
   type FriendUser,
   type GameHistoryItem
 } from "../api/authApi";
+import { uploadAvatar } from "../api/authApi";
+import { apiUrl } from "../api/config";
 
 export type ProfileTab = "elo" | "history" | "friends" | "password";
 
@@ -193,6 +195,26 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenAut
   const guestUser = isGuest ? buildGuestAuthUser(selectedRules) : null;
   const guestRatings = isGuest ? getGuestRatingsForRules(selectedRules) : null;
   const displayedUser = isViewingOther ? publicUser : isGuest ? guestUser : user;
+  const [avatarUrlOverride, setAvatarUrlOverride] = useState<string | null>(null);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const activeAvatarUrl = (!isViewingOther && avatarUrlOverride) || displayedUser?.avatar_url || null;
+
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setAvatarUploading(true);
+    setMsg(null);
+    try {
+      const updated = await uploadAvatar(file);
+      setAvatarUrlOverride(updated.avatar_url ?? null);
+      setMsg({ text: "Profile picture updated!", err: false });
+    } catch (err) {
+      setMsg({ text: err instanceof Error ? err.message : "Avatar upload failed.", err: true });
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
   const handleRelationAdd = async () => {
     if (!displayedUser) return;
     setMsg(null);

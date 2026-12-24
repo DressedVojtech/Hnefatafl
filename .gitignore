@@ -27,3 +27,4 @@ npm-debug.log*
 .vscode/
 .idea/
 .DS_Store
+web/data/avatars/
