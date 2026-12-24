@@ -246,14 +246,55 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenAut
   return (
     <div style={{ maxWidth: 1040, width: "100%", margin: "0 auto", padding: "24px 28px", boxSizing: "border-box" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-        <div>
-          <h1 style={{ margin: 0, fontSize: 26 }}>{displayedUser?.username ?? targetUsername ?? ""}</h1>
+        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+          <label
+            title={!isViewingOther && !isGuest ? "Click to upload avatar (square, max 500x500)" : undefined}
+            style={{
+              width: 64,
+              height: 64,
+              borderRadius: 10,
+              overflow: "hidden",
+              background: "#292524",
+              border: "1px solid #44403c",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+              cursor: !isViewingOther && !isGuest ? "pointer" : "default",
+              opacity: avatarUploading ? 0.6 : 1,
+              fontSize: 26,
+              fontWeight: 600,
+              color: "#d6d3d1",
+            }}
+          >
+            {activeAvatarUrl ? (
+              <img
+                src={apiUrl(activeAvatarUrl)}
+                alt={displayedUser?.username ?? "avatar"}
+                style={{ width: "100%", height: "100%", objectFit: "cover" }}
+              />
+            ) : (
+              (displayedUser?.username ?? targetUsername ?? "?").slice(0, 1).toUpperCase()
+            )}
+            {!isViewingOther && !isGuest && (
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleAvatarChange}
+                disabled={avatarUploading}
+                style={{ display: "none" }}
+              />
+            )}
+          </label>
+          <div>
+            <h1 style={{ margin: 0, fontSize: 26 }}>{displayedUser?.username ?? targetUsername ?? ""}</h1>
           <p style={{ margin: "4px 0 0", color: "#a8a29e", fontSize: 14 }}>
             {activeTab === "elo" && (isGuest ? "Local Guest ratings & ELO progression (stored in this browser)" : "Ratings & ELO progression per rule variant")}
             {activeTab === "history" && (isGuest ? "Locally saved Guest matches on this device" : "Saved matches & shareable game reviews")}
             {activeTab === "friends" && (isGuest ? "Friends require a registered account" : "Manage friends & pending requests")}
             {activeTab === "password" && (isGuest ? "Guest profile & local storage settings" : "Profile management")}
           </p>
+          </div>
         </div>
         <button className="btn btn-small" onClick={onBack}>Back</button>
       </div>
