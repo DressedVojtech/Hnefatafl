@@ -20,7 +20,9 @@ export function useAppNavigation({
       ? "profile"
       : window.location.pathname.startsWith("/game-history")
         ? "history"
-        : "play"
+        : window.location.pathname.startsWith("/game")
+          ? "play"
+          : "home"
   );
   const [playSub, setPlaySub] = useState<PlaySub>("online");
   const [profileSub, setProfileSub] = useState<ProfileSub>("elo");
@@ -29,7 +31,7 @@ export function useAppNavigation({
     return m ? decodeURIComponent(m[1]) : null;
   });
 
-  const [screen, setScreen] = useState<"setup" | "game" | "profile">(() => {
+  const [screen, setScreen] = useState<"home" | "setup" | "game" | "profile">(() => {
     if (
       window.location.pathname === "/player" ||
       window.location.pathname === "/profile" ||
@@ -38,9 +40,9 @@ export function useAppNavigation({
       return "profile";
     }
     if (window.location.pathname.startsWith("/game")) return "game";
-    return "setup";
+    return "home";
   });
-  const [prevScreen, setPrevScreen] = useState<"setup" | "game">("setup");
+  const [prevScreen, setPrevScreen] = useState<"home" | "setup" | "game">("home");
 
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined" ? window.matchMedia("(max-width: 767px)").matches : false
@@ -92,8 +94,8 @@ export function useAppNavigation({
       setScreen("profile");
     } else if (pathname === "/") {
       setProfileTarget(null);
-      setNavSection("play");
-      setScreen("setup");
+      setNavSection("home");
+      setScreen("home");
     }
   }, [pathname]);
 
@@ -111,8 +113,8 @@ export function useAppNavigation({
   );
 
   const handleGoHome = useCallback(() => {
-    setNavSection("play");
-    setPlaySub("online");
+    setNavSection("home");
+    setScreen("home");
     setProfileTarget(null);
     if (window.location.pathname !== "/") {
       window.history.pushState({}, "", "/");

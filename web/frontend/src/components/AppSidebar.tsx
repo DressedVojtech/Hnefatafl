@@ -4,7 +4,7 @@ import { PlayerSearch } from "./PlayerSearch";
 import { useEffect, useMemo, useState } from "react";
 import { SidebarAccordion, NavCategory } from "./SidebarAccordion";
 
-export type NavSection = "play" | "profile" | "history";
+export type NavSection = "home" | "play" | "profile" | "history";
 export type PlaySub = "online" | "bot" | "friend" | "local" | "bvb" | "offline";
 export type ProfileSub = "elo" | "history" | "friends" | "password";
 
@@ -19,6 +19,7 @@ interface Props {
   activeProfileSub?: ProfileSub | string;
   isLoggedIn?: boolean;
   incomingFriendsCount?: number;
+  onSelectHome?: () => void;
   onSelectPlay: (sub?: PlaySub) => void;
   onSelectProfile: (sub?: ProfileSub) => void;
   onSelectHistory: () => void;
@@ -37,6 +38,7 @@ export function AppSidebar({
   activeProfileSub,
   isLoggedIn = false,
   incomingFriendsCount = 0,
+  onSelectHome,
   onSelectPlay,
   onSelectProfile,
   onSelectHistory,
@@ -78,10 +80,12 @@ export function AppSidebar({
     [isLoggedIn, incomingFriendsCount]
   );
 
-  const [openCategory, setOpenCategory] = useState<string | null>(normalizedSection || "play");
+  const [openCategory, setOpenCategory] = useState<string | null>(normalizedSection === "home" ? null : (normalizedSection || "play"));
 
   useEffect(() => {
-    if (normalizedSection) {
+    if (normalizedSection === "home") {
+      setOpenCategory(null);
+    } else if (normalizedSection) {
       setOpenCategory(normalizedSection);
     }
   }, [normalizedSection]);
@@ -146,6 +150,30 @@ export function AppSidebar({
           <div style={{ fontSize: 11, letterSpacing: 1.1, color: "#78716c", paddingLeft: 6 }}>
             NAVIGATION
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              onSelectHome?.();
+              if (isMobile) onClose?.();
+            }}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              width: "100%",
+              padding: "9px 12px",
+              borderRadius: 8,
+              border: "none",
+              background: normalizedSection === "home" ? "rgba(163, 230, 53, 0.14)" : "transparent",
+              color: normalizedSection === "home" ? "#d9f99d" : "#e7e5e4",
+              fontSize: 15,
+              fontWeight: 500,
+              cursor: "pointer",
+              textAlign: "left",
+            }}
+          >
+            Home
+          </button>
 
           <SidebarAccordion
             categories={categories}

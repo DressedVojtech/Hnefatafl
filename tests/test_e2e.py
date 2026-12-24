@@ -95,6 +95,11 @@ class TestHnefataflE2E(unittest.TestCase):
                     if menu_btn.count() > 0 and menu_btn.is_visible():
                         menu_btn.click()
                         page.wait_for_timeout(300)
+                # Na Home page je akordeon "Play" ve výchozím stavu sbalený
+                play_trigger = page.locator("button.nav-accordion-trigger", has_text="Play").first
+                if play_trigger.count() > 0 and play_trigger.get_attribute("aria-expanded") == "false":
+                    play_trigger.click()
+                    page.wait_for_timeout(200)
                 if bot_btn.first.is_visible():
                     bot_btn.first.click()
                     page.wait_for_timeout(500)

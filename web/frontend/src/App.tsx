@@ -10,6 +10,7 @@ import { AuthModal } from "./components/Modals/AuthModal";
 import { GameOverModal } from "./components/Modals/GameOverModal";
 import { LoadingOverlay } from "./components/Modals/LoadingOverlay";
 import { ProfilePage, type ProfileTab } from "./components/ProfilePage";
+import { HomePage } from "./components/HomePage";
 import { SetupScreen } from "./components/SetupScreen";
 import { VerifyEmailPage } from "./components/VerifyEmailPage";
 import { useAppNavigation } from "./hooks/useAppNavigation";
@@ -386,6 +387,7 @@ export function App() {
           profileSub={nav.profileSub}
           isLoggedIn={Boolean(user)}
           incomingFriendsCount={incomingFriendsCount}
+          onSelectHome={nav.handleGoHome}
           onSelectPlay={(sub) => {
             if (sub) nav.setPlaySub(sub);
             nav.setNavSection("play");
@@ -459,6 +461,8 @@ export function App() {
                 onOpenPlayerProfile={nav.openPlayerProfile}
                 onFriendsCountChange={setIncomingFriendsCount}
               />
+            ) : nav.screen === "home" ? (
+              <HomePage />
             ) : nav.playSub === "offline" ? (
             <OfflineGame onExit={() => { nav.setPlaySub("online"); nav.setScreen("setup"); }} />
           ) : nav.screen === "setup" || !config ? (
