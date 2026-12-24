@@ -530,9 +530,16 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenAut
                     <button
                       type="button"
                       onClick={() => onOpenPlayerProfile?.(f.username)}
-                      style={{ background: "none", border: "none", padding: 0, color: "#e7e5e4", cursor: onOpenPlayerProfile ? "pointer" : "default", fontWeight: 500 }}
+                      style={{ background: "none", border: "none", padding: 0, color: "#e7e5e4", cursor: onOpenPlayerProfile ? "pointer" : "default", fontWeight: 500, display: "flex", alignItems: "center", gap: 10 }}
                     >
-                      {f.username} <span style={{ color: "#a3e635" }}>({f.elo})</span>
+                      <div style={{ width: 32, height: 32, borderRadius: 6, overflow: "hidden", background: "#292524", border: "1px solid #44403c", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, fontSize: 13, fontWeight: 600, color: "#d6d3d1" }}>
+                        {f.avatar_url ? (
+                          <img src={apiUrl(f.avatar_url)} alt={f.username} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                        ) : (
+                          f.username.slice(0, 1).toUpperCase()
+                        )}
+                      </div>
+                      <span>{f.username} <span style={{ color: "#a3e635" }}>({f.elo})</span></span>
                     </button>
                     <button className="btn btn-small" onClick={() => handleRemoveFriend(f.id)}>Remove</button>
                   </div>

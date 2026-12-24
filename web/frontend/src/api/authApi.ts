@@ -26,6 +26,7 @@ export interface FriendUser {
   wins: number;
   losses: number;
   draws: number;
+  avatar_url?: string | null;
 }
 
 export interface EloHistoryPoint {

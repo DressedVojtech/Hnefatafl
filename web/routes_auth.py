@@ -448,7 +448,7 @@ def create_auth_blueprint(
         try:
             rows = conn.execute(
                 """
-                SELECT f.user_id, f.friend_id, f.status, u.username, u.elo
+                SELECT f.user_id, f.friend_id, f.status, u.username, u.elo, u.avatar_url
                 FROM friends f
                 JOIN users u ON u.id = CASE WHEN f.user_id = ? THEN f.friend_id ELSE f.user_id END
                 WHERE f.user_id = ? OR f.friend_id = ?
@@ -462,7 +462,7 @@ def create_auth_blueprint(
         seen_friends: set[int] = set()
         for r in rows:
             other_id = r["friend_id"] if r["user_id"] == uid else r["user_id"]
-            item = {"id": other_id, "username": r["username"], "elo": r["elo"]}
+            item = {"id": other_id, "username": r["username"], "elo": r["elo"], "avatar_url": r["avatar_url"]}
             if r["status"] == "accepted":
                 if other_id not in seen_friends:
                     seen_friends.add(other_id)
