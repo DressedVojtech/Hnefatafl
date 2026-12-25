@@ -20,6 +20,7 @@ WORKDIR /app
 RUN pip install --no-cache-dir flask flask-socketio
 
 COPY web/ ./web/
+COPY scripts/ ./scripts/
 COPY --from=cpp-builder /src/build/hnefatafl_engine ./build/hnefatafl_engine
 COPY --from=web-builder /static ./web/static
 
