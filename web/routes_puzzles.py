@@ -214,18 +214,46 @@ def create_puzzles_blueprint():
 
         with get_db() as conn:
             row = conn.execute(
-                "SELECT solution_moves, rating FROM puzzles WHERE id = ?",
+                "SELECT rules, initial_moves, solution_moves, rating FROM puzzles WHERE id = ?",
                 (puzzle_id,),
             ).fetchone()
             if not row:
                 return jsonify({"error": "Puzzle not found"}), 404
 
+            rules = row["rules"]
+            initial_moves = json.loads(row["initial_moves"] or "[]")
             sol = json.loads(row["solution_moves"] or "[]")
             p_rating = int(row["rating"] or 1200)
             if step < 0 or step >= len(sol):
                 return jsonify({"status": "solved"})
 
+            # Zkontroluj, jestli hráčův tah rovnou nevede k výhře (nesmíme zamítnout výhru v 1 tahu!)
+            is_immediate_win = False
+            try:
+                from flask import current_app
+                played = initial_moves + [m[0] if isinstance(m, list) else m for m in sol[:step]] + [move]
+                with current_app.test_client() as tc:
+                    st_r = tc.post("/api/state", json={"rules": rules, "moves": played})
+                    if st_r.status_code == 200:
+                        res_val = (st_r.get_json() or {}).get("result")
+                        if res_val in ("attackers_win", "defenders_win"):
+                            is_immediate_win = True
+            except Exception:
+                pass
+
             expected = sol[step]
+            if is_immediate_win:
+                conn.execute(
+                    "INSERT INTO puzzle_attempts (user_id, puzzle_id, solved, attempts) VALUES (?, ?, 1, 1)",
+                    (uid, puzzle_id),
+                )
+                new_elo, delta = _update_puzzle_elo(conn, uid, p_rating, True)
+                conn.commit()
+                return jsonify({
+                    "status": "solved",
+                    "newPuzzleElo": new_elo,
+                    "eloDelta": delta,
+                })
             if _moves_match(expected, move):
                 next_step = step + 1
                 if next_step >= len(sol):
