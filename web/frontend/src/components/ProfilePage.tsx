@@ -54,9 +54,9 @@ const MODE_LABELS: Array<{ key: string; label: string }> = [
 ];
 
 const TC_LABELS: Array<{ key: string; label: string }> = [
-  { key: "180", label: "3 min" },
-  { key: "300", label: "5 min" },
-  { key: "600", label: "10 min" },
+  { key: "180", label: "Bullet" },
+  { key: "300", label: "Blitz" },
+  { key: "600", label: "Rapid" },
   { key: "0", label: "Unlimited" }
 ];
 
