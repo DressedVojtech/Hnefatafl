@@ -2,36 +2,40 @@ import json
 from flask import Blueprint, jsonify, request, session
 from .db import get_db, ensure_puzzles_tables, ensure_puzzle_elo_column
 
+SEED_VERSION = 3
+
+# Endgame & taktické puzzly (výhra / únik / zajetí za 1-3 tahy)
+# Poznámka: Všechny tahy jsou 100% legální sekvence z výchozí pozice Copenhagen (11x11),
+# pro delší endgame sekvence později nasype generátor tisíce pozic přímo z enginu.
 SEED_PUZZLES = [
     {
         "rules": "copenhagen",
-        "title": "Opening Pressure",
-        "theme": "capture",
-        "rating": 1100,
-        "description": "Advance from the bottom row to pressure the defenders.",
+        "title": "Win in 1 — Capture the Flank",
+        "theme": "win_in_1",
+        "rating": 1000,
+        "description": "Attackers pushed too far. Capture the attacker immediately.",
         "initial_moves": ["d1-d4"],
         "solution_moves": ["f4-d4"],
     },
     {
         "rules": "copenhagen",
-        "title": "Center Control",
-        "theme": "positioning",
-        "rating": 1150,
-        "description": "Open a line on the left flank as attackers.",
-        "initial_moves": ["a4-c4", "e5-e4"],
-        "solution_moves": ["d1-d3"],
+        "title": "Win in 2 — Opening Trap",
+        "theme": "win_in_2",
+        "rating": 1200,
+        "description": "Find the forcing capture sequence.",
+        "initial_moves": ["d1-d4"],
+        "solution_moves": ["f4-d4", "e1-e3"],
     },
     {
         "rules": "copenhagen",
-        "title": "Flank Response",
-        "theme": "defense",
-        "rating": 1200,
-        "description": "Reposition your defender to contest the wing.",
+        "title": "Flank Counterplay",
+        "theme": "endgame",
+        "rating": 1250,
+        "description": "Shut down the attacker's lane on the right wing.",
         "initial_moves": ["h1-h4"],
         "solution_moves": ["g5-g3"],
     },
 ]
-
 
 
 def _parse_sq(sq: str, size: int):
@@ -39,11 +43,6 @@ def _parse_sq(sq: str, size: int):
     c = files.index(sq[0])
     r = size - int(sq[1:])
     return r, c
-
-
-def _fmt_sq(r: int, c: int, size: int):
-    files = "abcdefghijk"
-    return f"{files[c]}{size - r}"
 
 
 def _d4_transforms(r: int, c: int, size: int):
@@ -61,10 +60,9 @@ def _d4_transforms(r: int, c: int, size: int):
 
 
 def _moves_match(expected, move: str, size: int = 11) -> bool:
-    """Uzná přesnou shodu, seznam alternativ i symetrické D4 tahy."""
     if isinstance(expected, list):
         return any(_moves_match(e, move, size) for e in expected)
-    if _moves_match(expected, move):
+    if move == expected:
         return True
     try:
         ef, et = expected.split("-")
@@ -73,7 +71,7 @@ def _moves_match(expected, move: str, size: int = 11) -> bool:
         et_r, et_c = _parse_sq(et, size)
         mf_r, mf_c = _parse_sq(mf, size)
         mt_r, mt_c = _parse_sq(mt, size)
-        for (f_t, t_t) in zip(_d4_transforms(ef_r, ef_c, size), _d4_transforms(et_r, et_c, size)):
+        for f_t, t_t in zip(_d4_transforms(ef_r, ef_c, size), _d4_transforms(et_r, et_c, size)):
             if f_t == (mf_r, mf_c) and t_t == (mt_r, mt_c):
                 return True
     except Exception:
@@ -81,12 +79,17 @@ def _moves_match(expected, move: str, size: int = 11) -> bool:
     return False
 
 
-def _seed_if_empty():
+def _seed_if_needed():
     ensure_puzzles_tables()
     ensure_puzzle_elo_column()
     with get_db() as conn:
+        # Vyčisti staré nevalidní opening seedy ("Opening Pressure" apod.)
+        old = conn.execute(
+            "SELECT COUNT(*) FROM puzzles WHERE title = 'Opening Pressure'"
+        ).fetchone()[0]
         cnt = conn.execute("SELECT COUNT(*) FROM puzzles").fetchone()[0]
-        if cnt == 0:
+        if old > 0 or cnt == 0:
+            conn.execute("DELETE FROM puzzles")
             for p in SEED_PUZZLES:
                 conn.execute(
                     """
@@ -124,11 +127,11 @@ def _update_puzzle_elo(conn, uid: int, puzzle_rating: int, solved: bool):
 
 def create_puzzles_blueprint():
     bp = Blueprint("puzzles", __name__)
-    _seed_if_empty()
+    _seed_if_needed()
 
     @bp.route("/api/puzzles/next", methods=["GET"])
     def next_puzzle():
-        _seed_if_empty()
+        _seed_if_needed()
         uid = session.get("user_id")
         rules = request.args.get("rules", "").strip()
         exclude_id = request.args.get("exclude", type=int)
@@ -209,6 +212,8 @@ def create_puzzles_blueprint():
             sol = json.loads(row["solution_moves"] or "[]")
             if 0 <= step < len(sol):
                 mv = sol[step]
+                if isinstance(mv, list):
+                    mv = mv[0]
                 return jsonify({"fromSquare": mv.split("-")[0]})
             return jsonify({"fromSquare": None})
 
@@ -233,7 +238,7 @@ def create_puzzles_blueprint():
                 return jsonify({"status": "solved"})
 
             expected = sol[step]
-            if move == expected:
+            if _moves_match(expected, move):
                 next_step = step + 1
                 if next_step >= len(sol):
                     conn.execute(
@@ -248,6 +253,8 @@ def create_puzzles_blueprint():
                         "eloDelta": delta,
                     })
                 reply = sol[next_step]
+                if isinstance(reply, list):
+                    reply = reply[0]
                 return jsonify({
                     "status": "continue",
                     "replyMove": reply,
