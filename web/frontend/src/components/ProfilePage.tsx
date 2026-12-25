@@ -28,6 +28,7 @@ import {
   type GameHistoryItem
 } from "../api/authApi";
 import { uploadAvatar } from "../api/authApi";
+import { categorizeTimeControl, formatTimeControl } from "../utils/timeControl";
 import { apiUrl } from "../api/config";
 
 export type ProfileTab = "elo" | "history" | "friends" | "password";
@@ -427,7 +428,7 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenAut
                     })()}
                   </div>
                   <div style={{ fontSize: 12, color: "#a8a29e" }}>
-                    {g.rules} · {g.time_sec === 0 ? "Unlimited" : `${g.time_sec / 60} min`} · {g.result.replace("_", " ")} · {new Date(g.created_at).toLocaleString()}
+                    {g.rules} · {categorizeTimeControl(g.time_sec)} · {formatTimeControl(g.time_sec)} · {g.result.replace("_", " ")} · {new Date(g.created_at).toLocaleString()}
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>

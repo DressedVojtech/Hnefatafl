@@ -2,6 +2,8 @@ import { useState } from "react";
 import { RULES_INFO } from "../data/rulesInfo";
 import type { CustomRules, GameConfig, GameMode, RuleVariant } from "../types/game";
 import type { PlaySub } from "./AppSidebar";
+import { TimeControlModal } from "./Modals/TimeControlModal";
+import { categorizeTimeControl, formatTimeControl } from "../utils/timeControl";
 import { CustomRulesForm } from "./CustomRulesForm";
 
 interface Props {
@@ -41,6 +43,8 @@ export function SetupScreen({ category, isLoggedIn, onStart, onOpenFriendChallen
   const [botSide, setBotSide] = useState<SideChoice>("random");
   const [rules, setRules] = useState<RuleVariant>("copenhagen");
   const [timeSec, setTimeSec] = useState(300);
+  const [incrementSec, setIncrementSec] = useState(0);
+  const [tcModalOpen, setTcModalOpen] = useState(false);
   const [botElo, setBotElo] = useState(1400);
   const { depth, noise, label: botLabel } = eloToBotParams(botElo);
   const [rated, setRated] = useState(false);
@@ -201,15 +205,40 @@ export function SetupScreen({ category, isLoggedIn, onStart, onOpenFriendChallen
               <CustomRulesForm value={customRules} onChange={setCustomRules} />
             )}
 
-            <label className="field">
+            <div className="field">
               <span>Time Control</span>
-              <select value={timeSec} onChange={(e) => setTimeSec(Number(e.target.value))}>
-                <option value={0}>Unlimited</option>
-                <option value={180}>3 min</option>
-                <option value={300}>5 min</option>
-                <option value={600}>10 min</option>
-              </select>
-            </label>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setTcModalOpen(true)}
+                style={{
+                  width: "100%",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "10px 12px",
+                  textAlign: "left",
+                }}
+              >
+                <span>
+                  <strong style={{ color: "#a3e635" }}>
+                    {categorizeTimeControl(timeSec, incrementSec)}
+                  </strong>{" "}
+                  · {formatTimeControl(timeSec, incrementSec)}
+                </span>
+                <span style={{ color: "#9ca3af", fontSize: 12 }}>Change ▾</span>
+              </button>
+              <TimeControlModal
+                open={tcModalOpen}
+                timeSec={timeSec}
+                incrementSec={incrementSec}
+                onSelect={(sec, inc) => {
+                  setTimeSec(sec);
+                  setIncrementSec(inc);
+                }}
+                onClose={() => setTcModalOpen(false)}
+              />
+            </div>
 
             {(category === "bot" || category === "bvb") && (
               <label className="field">
