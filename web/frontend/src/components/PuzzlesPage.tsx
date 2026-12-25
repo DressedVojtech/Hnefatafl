@@ -22,6 +22,8 @@ export function PuzzlesPage() {
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [hintSquare, setHintSquare] = useState<string | null>(null);
   const [wrongSquare, setWrongSquare] = useState<string | null>(null);
+  const [hintMove, setHintMove] = useState<string | null>(null);
+  const [hintLevel, setHintLevel] = useState<0 | 1 | 2>(0);
   const [status, setStatus] = useState<"idle" | "correct" | "wrong" | "solved">("idle");
   const [loading, setLoading] = useState(false);
 
@@ -44,6 +46,8 @@ export function PuzzlesPage() {
       setSelectedSquare(null);
       setHintSquare(null);
       setWrongSquare(null);
+      setHintMove(null);
+      setHintLevel(0);
       setStep(0);
       try {
         const qs = excludeId ? `?exclude=${excludeId}` : "";
@@ -66,9 +70,20 @@ export function PuzzlesPage() {
 
   const handleRetry = async () => {
     if (!puzzle) return;
+    if (status === "wrong" && moves.length > puzzle.initialMoves.length) {
+      const prevMoves = moves.slice(0, -1);
+      setStatus("idle");
+      setSelectedSquare(null);
+      setWrongSquare(null);
+      setMoves(prevMoves);
+      await fetchBoardState(puzzle.rules, prevMoves);
+      return;
+    }
     setStatus("idle");
     setSelectedSquare(null);
     setHintSquare(null);
+    setHintMove(null);
+    setHintLevel(0);
     setWrongSquare(null);
     setStep(0);
     setMoves(puzzle.initialMoves);
@@ -77,12 +92,18 @@ export function PuzzlesPage() {
 
   const handleHint = async () => {
     if (!puzzle || status === "solved") return;
+    if (hintLevel === 1 && hintMove) {
+      setHintLevel(2);
+      return;
+    }
     const res = await fetch(apiUrl(`/api/puzzles/${puzzle.id}/hint?step=${step}`));
     if (res.ok) {
       const data = await res.json();
       if (data.fromSquare) {
         setHintSquare(data.fromSquare);
         setSelectedSquare(data.fromSquare);
+        setHintMove(data.move ?? null);
+        setHintLevel(1);
       }
     }
   };
@@ -101,6 +122,8 @@ export function PuzzlesPage() {
       if (state.legalMoves.includes(candidate)) {
         setSelectedSquare(null);
         setHintSquare(null);
+        setHintMove(null);
+        setHintLevel(0);
         const res = await fetch(apiUrl(`/api/puzzles/${puzzle.id}/check`), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -171,7 +194,7 @@ export function PuzzlesPage() {
               selectedSquare={selectedSquare}
               lastMove={moves[moves.length - 1] ?? null}
               premove={hintSquare ? `${hintSquare}-${hintSquare}` : null}
-              reviewBestMove={null}
+              reviewBestMove={hintLevel === 2 ? hintMove : null}
               userArrows={[]}
               isReviewMode={false}
               squareBadge={

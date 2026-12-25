@@ -202,7 +202,7 @@ def create_puzzles_blueprint():
                 mv = sol[step]
                 if isinstance(mv, list):
                     mv = mv[0]
-                return jsonify({"fromSquare": mv.split("-")[0]})
+                return jsonify({"fromSquare": mv.split("-")[0], "move": mv})
             return jsonify({"fromSquare": None})
 
     @bp.route("/api/puzzles/<int:puzzle_id>/check", methods=["POST"])
