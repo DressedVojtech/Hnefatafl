@@ -1,41 +1,31 @@
 import json
+import threading
 from flask import Blueprint, jsonify, request, session
 from .db import get_db, ensure_puzzles_tables, ensure_puzzle_elo_column
 
-SEED_VERSION = 3
+_gen_lock = threading.Lock()
+_gen_running = False
 
-# Endgame & taktické puzzly (výhra / únik / zajetí za 1-3 tahy)
-# Poznámka: Všechny tahy jsou 100% legální sekvence z výchozí pozice Copenhagen (11x11),
-# pro delší endgame sekvence později nasype generátor tisíce pozic přímo z enginu.
-SEED_PUZZLES = [
-    {
-        "rules": "copenhagen",
-        "title": "Win in 1 — Capture the Flank",
-        "theme": "win_in_1",
-        "rating": 1000,
-        "description": "Attackers pushed too far. Capture the attacker immediately.",
-        "initial_moves": ["d1-d4"],
-        "solution_moves": ["f4-d4"],
-    },
-    {
-        "rules": "copenhagen",
-        "title": "Win in 2 — Opening Trap",
-        "theme": "win_in_2",
-        "rating": 1200,
-        "description": "Find the forcing capture sequence.",
-        "initial_moves": ["d1-d4"],
-        "solution_moves": ["f4-d4", "e1-e3"],
-    },
-    {
-        "rules": "copenhagen",
-        "title": "Flank Counterplay",
-        "theme": "endgame",
-        "rating": 1250,
-        "description": "Shut down the attacker's lane on the right wing.",
-        "initial_moves": ["h1-h4"],
-        "solution_moves": ["g5-g3"],
-    },
-]
+
+def _trigger_background_generation(count: int = 100):
+    global _gen_running
+    with _gen_lock:
+        if _gen_running:
+            return
+        _gen_running = True
+
+    def _run():
+        global _gen_running
+        try:
+            from scripts.generate_puzzles import generate_puzzles
+            generate_puzzles(target_new=count)
+        except Exception as e:
+            print(f"[puzzles] background generation failed: {e}")
+        finally:
+            with _gen_lock:
+                _gen_running = False
+
+    threading.Thread(target=_run, daemon=True).start()
 
 
 def _parse_sq(sq: str, size: int):
@@ -79,34 +69,19 @@ def _moves_match(expected, move: str, size: int = 11) -> bool:
     return False
 
 
-def _seed_if_needed():
+def _cleanup_old_manual_puzzles():
+    """Smaže staré ruční opening seedy bez board_hash."""
     ensure_puzzles_tables()
     ensure_puzzle_elo_column()
     with get_db() as conn:
-        # Vyčisti staré nevalidní opening seedy ("Opening Pressure" apod.)
-        old = conn.execute(
-            "SELECT COUNT(*) FROM puzzles WHERE title = 'Opening Pressure'"
-        ).fetchone()[0]
-        cnt = conn.execute("SELECT COUNT(*) FROM puzzles").fetchone()[0]
-        if old > 0 or cnt == 0:
-            conn.execute("DELETE FROM puzzles")
-            for p in SEED_PUZZLES:
-                conn.execute(
-                    """
-                    INSERT INTO puzzles (rules, initial_moves, solution_moves, rating, theme, title, description)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        p["rules"],
-                        json.dumps(p["initial_moves"]),
-                        json.dumps(p["solution_moves"]),
-                        p["rating"],
-                        p["theme"],
-                        p["title"],
-                        p["description"],
-                    ),
-                )
-            conn.commit()
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(puzzles)").fetchall()}
+        if "board_hash" not in cols:
+            conn.execute("ALTER TABLE puzzles ADD COLUMN board_hash TEXT")
+            conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_puzzles_board_hash ON puzzles(board_hash)")
+        conn.execute(
+            "DELETE FROM puzzles WHERE board_hash IS NULL OR title IN ('Opening Pressure', 'Center Control', 'Flank Counterplay', 'Guard the Flank', 'Flank Response', 'Win in 1 — Capture the Flank', 'Win in 2 — Opening Trap')"
+        )
+        conn.commit()
 
 
 def _update_puzzle_elo(conn, uid: int, puzzle_rating: int, solved: bool):
@@ -127,16 +102,29 @@ def _update_puzzle_elo(conn, uid: int, puzzle_rating: int, solved: bool):
 
 def create_puzzles_blueprint():
     bp = Blueprint("puzzles", __name__)
-    _seed_if_needed()
+    _cleanup_old_manual_puzzles()
 
     @bp.route("/api/puzzles/next", methods=["GET"])
     def next_puzzle():
-        _seed_if_needed()
         uid = session.get("user_id")
         rules = request.args.get("rules", "").strip()
         exclude_id = request.args.get("exclude", type=int)
 
         with get_db() as conn:
+            total = conn.execute("SELECT COUNT(*) FROM puzzles").fetchone()[0]
+            unsolved_count = total
+            if uid:
+                solved_cnt = conn.execute(
+                    "SELECT COUNT(DISTINCT puzzle_id) FROM puzzle_attempts WHERE user_id = ? AND solved = 1",
+                    (uid,),
+                ).fetchone()[0]
+                unsolved_count = max(0, total - solved_cnt)
+
+            # Automatické dogenerování: pokud je méně než 30 nevyřešených (70/100, 170/200, ...),
+            # spusť na pozadí generování dalších 100 unikátních puzzlů.
+            if total == 0 or unsolved_count <= 30:
+                _trigger_background_generation(100)
+
             params = []
             where = []
             if rules:
@@ -178,7 +166,7 @@ def create_puzzles_blueprint():
                 ).fetchone()
 
             if not row:
-                return jsonify({"error": "No puzzles available"}), 404
+                return jsonify({"error": "Generating puzzles, please try again in a few seconds."}), 503
 
             sol = json.loads(row["solution_moves"] or "[]")
             user_puzzle_elo = 1200
