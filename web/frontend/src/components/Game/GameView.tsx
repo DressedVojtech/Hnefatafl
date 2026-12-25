@@ -159,7 +159,6 @@ export function GameView({
             )}
           </div>
           <span className="player-name">{attLabel}</span>
-          {displayState?.sideToMove === "attackers" && <span className="turn-badge">TO MOVE</span>}
         </div>
         <div className={`clock${displayState?.sideToMove === "attackers" && !isGameEnded ? " active-clock" : ""}`}>
           {formatClock(attackersTime, config.timeSec === 0)}
@@ -205,7 +204,6 @@ export function GameView({
             )}
           </div>
           <span className="player-name">{defLabel}</span>
-          {displayState?.sideToMove === "defenders" && <span className="turn-badge">TO MOVE</span>}
         </div>
         <div className={`clock${displayState?.sideToMove === "defenders" && !isGameEnded ? " active-clock" : ""}`}>
           {formatClock(defendersTime, config.timeSec === 0)}

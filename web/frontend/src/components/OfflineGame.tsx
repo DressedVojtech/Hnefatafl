@@ -320,7 +320,6 @@ export function OfflineGame({ onExit }: Props) {
         <div className="player-info" style={{ gap: 10 }}>
           <RoleIcon side="attackers" />
           <span className="player-name">{attLabel}</span>
-          {sideToMove === "attackers" && !isGameEnded && <span className="turn-badge">TO MOVE</span>}
         </div>
         <div className={`clock${sideToMove === "attackers" && !isGameEnded ? " active-clock" : ""}`}>
           {formatClock(0, true)}
@@ -346,7 +345,6 @@ export function OfflineGame({ onExit }: Props) {
         <div className="player-info" style={{ gap: 10 }}>
           <RoleIcon side="defenders" />
           <span className="player-name">{defLabel}</span>
-          {sideToMove === "defenders" && !isGameEnded && <span className="turn-badge">TO MOVE</span>}
         </div>
         <div className={`clock${sideToMove === "defenders" && !isGameEnded ? " active-clock" : ""}`}>
           {formatClock(0, true)}

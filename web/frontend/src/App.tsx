@@ -292,6 +292,16 @@ export function App() {
     }
   };
 
+  useEffect(() => {
+    if (!isOnline || !myOnlineSide || !state || !premove || isGameEnded || review.isReviewMode) return;
+    if (state.sideToMove !== myOnlineSide) return;
+    const candidate = premove;
+    setPremove(null);
+    if (state.legalMoves.includes(candidate)) {
+      socket.sendMove(candidate);
+    }
+  }, [isOnline, myOnlineSide, state, premove, isGameEnded, review.isReviewMode, socket]);
+
   const handleSquareClick = (sq: string) => {
     clearArrows();
     if (!state || !config || review.isReviewMode || isGameEnded || isThinking) return;
@@ -303,11 +313,19 @@ export function App() {
     const cell = state.board[r]?.[c];
 
     if (isOnline && myOnlineSide && state.sideToMove !== myOnlineSide) {
+      const isMyPiece =
+        (myOnlineSide === "attackers" && cell === "X") ||
+        (myOnlineSide === "defenders" && (cell === "O" || cell === "K"));
       if (selectedSquare && selectedSquare !== sq) {
         setPremove(`${selectedSquare}-${sq}`);
         setSelectedSquare(null);
-      } else {
+      } else if (selectedSquare === sq) {
+        setSelectedSquare(null);
+        setPremove(null);
+      } else if (isMyPiece) {
         setSelectedSquare(sq);
+      } else {
+        setPremove(null);
       }
       return;
     }
