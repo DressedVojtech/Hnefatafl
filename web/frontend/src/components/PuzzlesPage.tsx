@@ -21,6 +21,7 @@ export function PuzzlesPage() {
   const [step, setStep] = useState(0);
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [hintSquare, setHintSquare] = useState<string | null>(null);
+  const [wrongSquare, setWrongSquare] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "correct" | "wrong" | "solved">("idle");
   const [loading, setLoading] = useState(false);
 
@@ -42,6 +43,7 @@ export function PuzzlesPage() {
       setStatus("idle");
       setSelectedSquare(null);
       setHintSquare(null);
+      setWrongSquare(null);
       setStep(0);
       try {
         const qs = excludeId ? `?exclude=${excludeId}` : "";
@@ -67,6 +69,7 @@ export function PuzzlesPage() {
     setStatus("idle");
     setSelectedSquare(null);
     setHintSquare(null);
+    setWrongSquare(null);
     setStep(0);
     setMoves(puzzle.initialMoves);
     await fetchBoardState(puzzle.rules, puzzle.initialMoves);
@@ -119,6 +122,10 @@ export function PuzzlesPage() {
           await fetchBoardState(puzzle.rules, nextMoves);
           setStatus("correct");
         } else {
+          const nextMoves = [...moves, candidate];
+          setMoves(nextMoves);
+          setWrongSquare(sq);
+          await fetchBoardState(puzzle.rules, nextMoves);
           setStatus("wrong");
         }
         return;
@@ -167,6 +174,17 @@ export function PuzzlesPage() {
               reviewBestMove={null}
               userArrows={[]}
               isReviewMode={false}
+              squareBadge={
+                wrongSquare
+                  ? {
+                      square: wrongSquare,
+                      symbol: "✕",
+                      label: "Wrong move",
+                      color: "#ffffff",
+                      bg: "#ef4444",
+                    }
+                  : null
+              }
               onSquareClick={handleSquareClick}
               onSquareMouseDown={() => {}}
               onSquareMouseUp={() => {}}
