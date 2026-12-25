@@ -462,7 +462,19 @@ export function App() {
                 onFriendsCountChange={setIncomingFriendsCount}
               />
             ) : nav.screen === "home" ? (
-              <HomePage />
+              <HomePage
+                user={user}
+                onOpenAuth={() => setAuthOpen(true)}
+                onSelectPlay={(sub) => {
+                  nav.setPlaySub(sub);
+                  nav.setNavSection("play");
+                  review.setIsReviewMode(false);
+                  nav.setScreen("setup");
+                  nav.navigate("/");
+                }}
+                onOpenPlayerProfile={nav.openPlayerProfile}
+                onOpenProfile={openOwnProfile}
+              />
             ) : nav.playSub === "offline" ? (
             <OfflineGame onExit={() => { nav.setPlaySub("online"); nav.setScreen("setup"); }} />
           ) : nav.screen === "setup" || !config ? (

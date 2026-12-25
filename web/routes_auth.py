@@ -439,6 +439,99 @@ def create_auth_blueprint(
             conn.close()
         return jsonify({"ok": True})
 
+
+    @bp.route("/api/home", methods=["GET"])
+    def home_summary():
+        uid = session.get("user_id")
+        if not uid:
+            return jsonify({"authenticated": False}), 200
+
+        from datetime import date, datetime, timedelta
+
+        conn = get_db()
+        try:
+            user_row = conn.execute(
+                "SELECT id, username, elo, wins, losses, draws, avatar_url FROM users WHERE id = ?",
+                (uid,),
+            ).fetchone()
+            if not user_row:
+                return jsonify({"authenticated": False}), 200
+
+            # Zjisti dostupné sloupce v tabulce games, ať to funguje i na starší/novější migraci
+            game_cols = {
+                r[1] for r in conn.execute("PRAGMA table_info(games)").fetchall()
+            }
+            user_col = "user_id" if "user_id" in game_cols else None
+            date_col = "created_at" if "created_at" in game_cols else None
+            rules_col = "rules" if "rules" in game_cols else None
+            tc_col = "time_control" if "time_control" in game_cols else ("time_sec" if "time_sec" in game_cols else None)
+
+            streak = 0
+            top_variant = "copenhagen"
+            time_controls = []
+
+            if user_col and date_col:
+                # 1) Streak: počet po sobě jdoucích dní (končících dneškem nebo včerejškem)
+                date_rows = conn.execute(
+                    f"SELECT DISTINCT substr({date_col}, 1, 10) AS d FROM games WHERE {user_col} = ? ORDER BY d DESC",
+                    (uid,),
+                ).fetchall()
+                played_days = set()
+                for r in date_rows:
+                    if r["d"]:
+                        try:
+                            played_days.add(datetime.strptime(r["d"], "%Y-%m-%d").date())
+                        except ValueError:
+                            pass
+
+                today = date.today()
+                cursor = today if today in played_days else (today - timedelta(days=1))
+                while cursor in played_days:
+                    streak += 1
+                    cursor -= timedelta(days=1)
+
+            if user_col and rules_col:
+                v_row = conn.execute(
+                    f"SELECT {rules_col} AS v, COUNT(*) AS cnt FROM games WHERE {user_col} = ? GROUP BY {rules_col} ORDER BY cnt DESC LIMIT 1",
+                    (uid,),
+                ).fetchone()
+                if v_row and v_row["v"]:
+                    top_variant = str(v_row["v"])
+
+            # ELO pro timecontroly (pokud tabulka time_control má, seskupíme počty; ELO je zatím uživatelovo hlavní ELO)
+            default_tcs = ["Bullet", "Blitz", "Rapid", "Classical"]
+            counts_by_tc = {tc: 0 for tc in default_tcs}
+            if user_col and tc_col and rules_col:
+                tc_rows = conn.execute(
+                    f"SELECT {tc_col} AS tc, COUNT(*) AS cnt FROM games WHERE {user_col} = ? AND {rules_col} = ? GROUP BY {tc_col}",
+                    (uid, top_variant),
+                ).fetchall()
+                for r in tc_rows:
+                    raw = str(r["tc"] or "").strip()
+                    if not raw:
+                        continue
+                    label = raw.capitalize()
+                    if raw.isdigit():
+                        sec = int(raw)
+                        label = "Bullet" if sec <= 120 else "Blitz" if sec <= 300 else "Rapid" if sec <= 900 else "Classical"
+                    counts_by_tc[label] = counts_by_tc.get(label, 0) + int(r["cnt"])
+
+            for label in default_tcs:
+                time_controls.append({
+                    "label": label,
+                    "elo": int(user_row["elo"]),
+                    "games": counts_by_tc.get(label, 0),
+                })
+
+            return jsonify({
+                "authenticated": True,
+                "streak": streak,
+                "topVariant": top_variant,
+                "timeControls": time_controls,
+            })
+        finally:
+            conn.close()
+
     @bp.route("/api/friends", methods=["GET"])
     def friends_list():
         uid = session.get("user_id")
