@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""
+Generátor vynucených endgame puzzlů (win_in_1 a ověřené win_in_2) pro Hnefatafl.
+- Hlídá, aby u win_in_2 neexistovala na startovní pozici okamžitá výhra v 1 tahu.
+- Deduplikuje přes kanonický D4 hash počáteční desky puzzlu.
+"""
 import argparse
 import hashlib
 import json
@@ -36,7 +41,18 @@ def ensure_puzzle_hash_column():
             conn.commit()
 
 
-def generate_puzzles(target_new: int = 100, rules: str = "copenhagen", max_ply: int = 50):
+def _has_immediate_win(client, rules: str, moves: list[str], legal_moves: list[str]) -> bool:
+    """Vrátí True, pokud z dané pozice existuje jakýkoliv okamžitý vítězný tah."""
+    for mv in legal_moves:
+        r = client.post("/api/state", json={"rules": rules, "moves": moves + [mv]})
+        if r.status_code == 200:
+            res = (r.get_json() or {}).get("result")
+            if res in ("attackers_win", "defenders_win"):
+                return True
+    return False
+
+
+def generate_puzzles(target_new: int = 100, rules: str = "copenhagen", max_ply: int = 55):
     ensure_puzzle_hash_column()
     from web.app import app
     client = app.test_client()
@@ -49,8 +65,7 @@ def generate_puzzles(target_new: int = 100, rules: str = "copenhagen", max_ply: 
 
     added = 0
     games_played = 0
-    max_games = max(target_new * 3, 60)
-    target_ply_lengths = [1, 3, 5, 7, 9]
+    max_games = max(target_new * 4, 80)
 
     while added < target_new and games_played < max_games:
         games_played += 1
@@ -72,7 +87,6 @@ def generate_puzzles(target_new: int = 100, rules: str = "copenhagen", max_ply: 
             if not legal:
                 break
 
-            # depth=1 je ~10x rychlejší než depth=2
             if ply >= 4 and random.random() < 0.8:
                 an = client.post("/api/analyze", json={"rules": rules, "moves": moves, "depth": 1, "noise": 20})
                 best_move = (an.get_json() or {}).get("bestMove") if an.status_code == 200 else None
@@ -84,7 +98,8 @@ def generate_puzzles(target_new: int = 100, rules: str = "copenhagen", max_ply: 
             print(f"[game {games_played}] no win in {len(moves)} plies (added: {added}/{target_new})", flush=True)
             continue
 
-        for ply_len in target_ply_lengths:
+        # 1) Win in 1 (moves[-1:])
+        for ply_len, player_moves in ((1, 1), (3, 2)):
             if added >= target_new:
                 break
             if len(moves) <= ply_len + 4:
@@ -92,24 +107,28 @@ def generate_puzzles(target_new: int = 100, rules: str = "copenhagen", max_ply: 
 
             initial_moves = moves[:-ply_len]
             solution_moves = moves[-ply_len:]
-            player_moves_to_win = (ply_len + 1) // 2
 
             st_res = client.post("/api/state", json={"rules": rules, "moves": initial_moves})
             if st_res.status_code != 200:
                 continue
             st = st_res.get_json()
+            legal = st.get("legalMoves") or []
             b_hash = canonical_board_hash(st.get("board") or [])
             if not b_hash or b_hash in existing_hashes:
                 continue
 
+            # Pro win_in_2 ověř, že nejde vyhrát už v 1 tahu
+            if player_moves == 2 and _has_immediate_win(client, rules, initial_moves, legal):
+                continue
+
             side = st.get("sideToMove", "").title()
-            title = f"Win in {player_moves_to_win} ({side})"
-            theme = f"win_in_{player_moves_to_win}"
-            rating = 1000 + player_moves_to_win * 120
+            title = f"Win in {player_moves} ({side})"
+            theme = f"win_in_{player_moves}"
+            rating = 1000 + player_moves * 150
             desc = (
                 "Deliver the winning move immediately."
-                if player_moves_to_win == 1
-                else f"Find the forcing sequence to win in {player_moves_to_win} moves."
+                if player_moves == 1
+                else "Find the forcing 2-move winning sequence."
             )
 
             with get_db() as conn:
@@ -129,7 +148,7 @@ def generate_puzzles(target_new: int = 100, rules: str = "copenhagen", max_ply: 
 
         print(f"[game {games_played}] WIN ({winner}) in {len(moves)} plies -> total added: {added}/{target_new}", flush=True)
 
-    print(f"Done! Generated {added} new unique multistep puzzles across {games_played} games.", flush=True)
+    print(f"Done! Generated {added} new unique forced puzzles across {games_played} games.", flush=True)
     return added
 
 

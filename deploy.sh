@@ -43,3 +43,23 @@ fi
 
 echo "Switched to $TARGET ($PORT). Old instance left running; stop later with:"
 echo "  docker compose -f $OLD_COMPOSE -p $OLD_PROJ down"
+
+
+# --- Auto-regenerate puzzles if generator changed ---
+GEN_FILE="scripts/generate_puzzles.py"
+HASH_FILE=".puzzles_gen.sha256"
+if [ -f "$GEN_FILE" ]; then
+  NEW_HASH=$(sha256sum "$GEN_FILE" | awk '{print $1}')
+  OLD_HASH=$(cat "$HASH_FILE" 2>/dev/null || echo "")
+  if [ "$NEW_HASH" != "$OLD_HASH" ]; then
+    echo "==> Puzzle generator changed — resetting DB puzzles and regenerating 100..."
+    CONTAINER=$(docker ps --format '{{.Names}}' | grep -E 'hnefatafl|blue|green' | head -n 1)
+    if [ -n "$CONTAINER" ]; then
+      docker exec "$CONTAINER" python3 -c "from web.db import get_db; c=get_db(); c.execute('DELETE FROM puzzles'); c.commit()"
+      docker exec "$CONTAINER" python3 scripts/generate_puzzles.py --count 100
+      echo "$NEW_HASH" > "$HASH_FILE"
+    else
+      echo "WARN: no running hnefatafl container found for puzzle regeneration"
+    fi
+  fi
+fi
