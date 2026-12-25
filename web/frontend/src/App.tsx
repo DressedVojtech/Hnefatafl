@@ -292,19 +292,33 @@ export function App() {
     }
   };
 
+  const mySide: Side | null = isOnline
+    ? myOnlineSide
+    : config?.mode === "human-vs-bot-att"
+      ? "attackers"
+      : config?.mode === "human-vs-bot-def"
+        ? "defenders"
+        : null;
+
   useEffect(() => {
-    if (!isOnline || !myOnlineSide || !state || !premove || isGameEnded || review.isReviewMode) return;
-    if (state.sideToMove !== myOnlineSide) return;
+    if (!mySide || !state || !config || !premove || isGameEnded || review.isReviewMode) return;
+    if (state.sideToMove !== mySide || isThinking) return;
     const candidate = premove;
     setPremove(null);
     if (state.legalMoves.includes(candidate)) {
-      socket.sendMove(candidate);
+      if (isOnline) {
+        socket.sendMove(candidate);
+      } else {
+        const next = [...moves, candidate];
+        setMoves(next);
+        loadState(next, config);
+      }
     }
-  }, [isOnline, myOnlineSide, state, premove, isGameEnded, review.isReviewMode, socket]);
+  }, [isOnline, mySide, state, config, premove, isGameEnded, isThinking, review.isReviewMode, socket, moves]);
 
   const handleSquareClick = (sq: string) => {
     clearArrows();
-    if (!state || !config || review.isReviewMode || isGameEnded || isThinking) return;
+    if (!state || !config || review.isReviewMode || isGameEnded) return;
 
     const size = state.board.length;
     const files = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"];
@@ -312,10 +326,10 @@ export function App() {
     const r = size - parseInt(sq.slice(1), 10);
     const cell = state.board[r]?.[c];
 
-    if (isOnline && myOnlineSide && state.sideToMove !== myOnlineSide) {
+    if (mySide && (state.sideToMove !== mySide || isThinking)) {
       const isMyPiece =
-        (myOnlineSide === "attackers" && cell === "X") ||
-        (myOnlineSide === "defenders" && (cell === "O" || cell === "K"));
+        (mySide === "attackers" && cell === "X") ||
+        (mySide === "defenders" && (cell === "O" || cell === "K"));
       if (selectedSquare && selectedSquare !== sq) {
         setPremove(`${selectedSquare}-${sq}`);
         setSelectedSquare(null);
@@ -329,6 +343,8 @@ export function App() {
       }
       return;
     }
+
+    if (isThinking) return;
 
     if (selectedSquare) {
       const candidate = `${selectedSquare}-${sq}`;
