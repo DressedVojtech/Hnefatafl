@@ -331,6 +331,7 @@ app.register_blueprint(
 
 
 from .routes_auth import create_auth_blueprint
+from .routes_puzzles import create_puzzles_blueprint
 
 app.register_blueprint(
     create_auth_blueprint(

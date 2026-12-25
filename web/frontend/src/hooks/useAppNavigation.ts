@@ -31,7 +31,7 @@ export function useAppNavigation({
     return m ? decodeURIComponent(m[1]) : null;
   });
 
-  const [screen, setScreen] = useState<"home" | "setup" | "game" | "profile">(() => {
+  const [screen, setScreen] = useState<"home" | "puzzles" | "setup" | "game" | "profile">(() => {
     if (
       window.location.pathname === "/player" ||
       window.location.pathname === "/profile" ||
@@ -39,10 +39,11 @@ export function useAppNavigation({
     ) {
       return "profile";
     }
+    if (window.location.pathname.startsWith("/puzzles")) return "puzzles";
     if (window.location.pathname.startsWith("/game")) return "game";
     return "home";
   });
-  const [prevScreen, setPrevScreen] = useState<"home" | "setup" | "game">("home");
+  const [prevScreen, setPrevScreen] = useState<"home" | "puzzles" | "setup" | "game">("home");
 
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined" ? window.matchMedia("(max-width: 767px)").matches : false
@@ -70,9 +71,11 @@ export function useAppNavigation({
         ? navSection === "history"
           ? "/game-history"
           : "/player"
-        : screen === "game"
-          ? "/game"
-          : "/";
+        : screen === "puzzles"
+          ? "/puzzles"
+          : screen === "game"
+            ? "/game"
+            : "/";
     if (window.location.pathname !== target && !window.location.pathname.startsWith(target + "/")) {
       navigate(target);
     }
@@ -92,6 +95,10 @@ export function useAppNavigation({
       setProfileTarget(null);
       setNavSection("history");
       setScreen("profile");
+    } else if (pathname === "/puzzles") {
+      setProfileTarget(null);
+      setNavSection("puzzles");
+      setScreen("puzzles");
     } else if (pathname === "/") {
       setProfileTarget(null);
       setNavSection("home");

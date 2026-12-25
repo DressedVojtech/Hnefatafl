@@ -394,3 +394,35 @@ def update_elo(att_id: int | None, def_id: int | None, outcome: str, time_sec: i
                     (def_id, rules, time_sec, mnew_d),
                 )
                 conn.commit()
+
+
+def ensure_puzzles_tables():
+    with get_db() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS puzzles (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                rules TEXT NOT NULL DEFAULT 'copenhagen',
+                initial_moves TEXT NOT NULL DEFAULT '[]',
+                solution_moves TEXT NOT NULL DEFAULT '[]',
+                rating INTEGER NOT NULL DEFAULT 1200,
+                theme TEXT NOT NULL DEFAULT 'tactics',
+                title TEXT NOT NULL DEFAULT 'Puzzle',
+                description TEXT NOT NULL DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS puzzle_attempts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER,
+                puzzle_id INTEGER NOT NULL,
+                solved INTEGER NOT NULL DEFAULT 0,
+                attempts INTEGER NOT NULL DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        conn.commit()

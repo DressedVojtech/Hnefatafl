@@ -4,7 +4,7 @@ import { PlayerSearch } from "./PlayerSearch";
 import { useEffect, useMemo, useState } from "react";
 import { SidebarAccordion, NavCategory } from "./SidebarAccordion";
 
-export type NavSection = "home" | "play" | "profile" | "history";
+export type NavSection = "home" | "puzzles" | "play" | "profile" | "history";
 export type PlaySub = "online" | "bot" | "friend" | "local" | "bvb" | "offline";
 export type ProfileSub = "elo" | "history" | "friends" | "password";
 
@@ -20,6 +20,7 @@ interface Props {
   isLoggedIn?: boolean;
   incomingFriendsCount?: number;
   onSelectHome?: () => void;
+  onSelectPuzzles?: () => void;
   onSelectPlay: (sub?: PlaySub) => void;
   onSelectProfile: (sub?: ProfileSub) => void;
   onSelectHistory: () => void;
@@ -39,6 +40,7 @@ export function AppSidebar({
   isLoggedIn = false,
   incomingFriendsCount = 0,
   onSelectHome,
+  onSelectPuzzles,
   onSelectPlay,
   onSelectProfile,
   onSelectHistory,
@@ -173,6 +175,30 @@ export function AppSidebar({
             }}
           >
             Home
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onSelectPuzzles?.();
+              if (isMobile) onClose?.();
+            }}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              width: "100%",
+              padding: "9px 12px",
+              borderRadius: 8,
+              border: "none",
+              background: normalizedSection === "puzzles" ? "rgba(163, 230, 53, 0.14)" : "transparent",
+              color: normalizedSection === "puzzles" ? "#d9f99d" : "#e7e5e4",
+              fontSize: 15,
+              fontWeight: 500,
+              cursor: "pointer",
+              textAlign: "left",
+            }}
+          >
+            Puzzles
           </button>
 
           <SidebarAccordion

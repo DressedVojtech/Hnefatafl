@@ -10,6 +10,7 @@ import { AuthModal } from "./components/Modals/AuthModal";
 import { GameOverModal } from "./components/Modals/GameOverModal";
 import { LoadingOverlay } from "./components/Modals/LoadingOverlay";
 import { ProfilePage, type ProfileTab } from "./components/ProfilePage";
+import { PuzzlesPage } from "./components/PuzzlesPage";
 import { HomePage } from "./components/HomePage";
 import { SetupScreen } from "./components/SetupScreen";
 import { VerifyEmailPage } from "./components/VerifyEmailPage";
@@ -422,6 +423,12 @@ export function App() {
           isLoggedIn={Boolean(user)}
           incomingFriendsCount={incomingFriendsCount}
           onSelectHome={nav.handleGoHome}
+          onSelectPuzzles={() => {
+            nav.setNavSection("puzzles");
+            review.setIsReviewMode(false);
+            nav.setScreen("puzzles");
+            nav.navigate("/puzzles");
+          }}
           onSelectPlay={(sub) => {
             if (sub) nav.setPlaySub(sub);
             nav.setNavSection("play");
@@ -495,6 +502,8 @@ export function App() {
                 onOpenPlayerProfile={nav.openPlayerProfile}
                 onFriendsCountChange={setIncomingFriendsCount}
               />
+            ) : nav.screen === "puzzles" ? (
+              <PuzzlesPage />
             ) : nav.screen === "home" ? (
               <HomePage
                 user={user}
@@ -508,6 +517,12 @@ export function App() {
                 }}
                 onOpenPlayerProfile={nav.openPlayerProfile}
                 onOpenProfile={openOwnProfile}
+                onOpenPuzzles={() => {
+                  nav.setNavSection("puzzles");
+                  review.setIsReviewMode(false);
+                  nav.setScreen("puzzles");
+                  nav.navigate("/puzzles");
+                }}
               />
             ) : nav.playSub === "offline" ? (
             <OfflineGame onExit={() => { nav.setPlaySub("online"); nav.setScreen("setup"); }} />

@@ -20,6 +20,7 @@ interface Props {
   user: AuthUser | null;
   onOpenAuth: () => void;
   onSelectPlay: (sub: PlaySub) => void;
+  onOpenPuzzles?: () => void;
   onOpenPlayerProfile: (username: string) => void;
   onOpenProfile: () => void;
 }
@@ -47,6 +48,7 @@ export function HomePage({
   user,
   onOpenAuth,
   onSelectPlay,
+  onOpenPuzzles,
   onOpenPlayerProfile,
   onOpenProfile,
 }: Props) {
@@ -231,7 +233,7 @@ export function HomePage({
         </div>
       </button>
 
-      {/* 2. řada: Play Online / Play vs Bot / Play with Friend */}
+      {/* 2. řada: Play Online / Play vs Bot / Play with Friend / Puzzles */}
       <div className="home-scroll-row" style={ROW_STYLE}>
         {playActions.map((a) => (
           <button
@@ -254,6 +256,26 @@ export function HomePage({
             <span style={{ fontSize: 12, color: "#a8a29e" }}>{a.subtitle}</span>
           </button>
         ))}
+        {onOpenPuzzles && (
+          <button
+            type="button"
+            onClick={onOpenPuzzles}
+            style={{
+              ...CARD_STYLE,
+              flex: "1 0 155px",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "flex-start",
+              gap: 6,
+              cursor: "pointer",
+              textAlign: "left",
+            }}
+          >
+            <span style={{ fontSize: 20 }}>🧩</span>
+            <span style={{ fontSize: 15, fontWeight: 600, color: "#f5f5f4" }}>Puzzles</span>
+            <span style={{ fontSize: 12, color: "#a8a29e" }}>Sharpen tactics</span>
+          </button>
+        )}
       </div>
 
       {/* 3. řada: ELO pro timecontroly u nejhranější varianty */}
