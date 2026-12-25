@@ -33,6 +33,54 @@ SEED_PUZZLES = [
 ]
 
 
+
+def _parse_sq(sq: str, size: int):
+    files = "abcdefghijk"
+    c = files.index(sq[0])
+    r = size - int(sq[1:])
+    return r, c
+
+
+def _fmt_sq(r: int, c: int, size: int):
+    files = "abcdefghijk"
+    return f"{files[c]}{size - r}"
+
+
+def _d4_transforms(r: int, c: int, size: int):
+    m = size - 1
+    return [
+        (r, c),
+        (c, m - r),
+        (m - r, m - c),
+        (m - c, r),
+        (r, m - c),
+        (m - r, c),
+        (c, r),
+        (m - c, m - r),
+    ]
+
+
+def _moves_match(expected, move: str, size: int = 11) -> bool:
+    """Uzná přesnou shodu, seznam alternativ i symetrické D4 tahy."""
+    if isinstance(expected, list):
+        return any(_moves_match(e, move, size) for e in expected)
+    if _moves_match(expected, move):
+        return True
+    try:
+        ef, et = expected.split("-")
+        mf, mt = move.split("-")
+        ef_r, ef_c = _parse_sq(ef, size)
+        et_r, et_c = _parse_sq(et, size)
+        mf_r, mf_c = _parse_sq(mf, size)
+        mt_r, mt_c = _parse_sq(mt, size)
+        for (f_t, t_t) in zip(_d4_transforms(ef_r, ef_c, size), _d4_transforms(et_r, et_c, size)):
+            if f_t == (mf_r, mf_c) and t_t == (mt_r, mt_c):
+                return True
+    except Exception:
+        pass
+    return False
+
+
 def _seed_if_empty():
     ensure_puzzles_tables()
     ensure_puzzle_elo_column()
