@@ -1,6 +1,6 @@
 import json
 from flask import Blueprint, jsonify, request, session
-from .db import get_db, ensure_puzzles_tables
+from .db import get_db, ensure_puzzles_tables, ensure_puzzle_elo_column
 
 SEED_PUZZLES = [
     {
@@ -35,6 +35,7 @@ SEED_PUZZLES = [
 
 def _seed_if_empty():
     ensure_puzzles_tables()
+    ensure_puzzle_elo_column()
     with get_db() as conn:
         cnt = conn.execute("SELECT COUNT(*) FROM puzzles").fetchone()[0]
         if cnt == 0:
@@ -55,6 +56,22 @@ def _seed_if_empty():
                     ),
                 )
             conn.commit()
+
+
+def _update_puzzle_elo(conn, uid: int, puzzle_rating: int, solved: bool):
+    if not uid:
+        return None, 0
+    row = conn.execute("SELECT puzzle_elo FROM users WHERE id = ?", (uid,)).fetchone()
+    if not row:
+        return None, 0
+    current = int(row["puzzle_elo"] if row["puzzle_elo"] is not None else 1200)
+    expected = 1.0 / (1.0 + 10.0 ** ((puzzle_rating - current) / 400.0))
+    score = 1.0 if solved else 0.0
+    k = 24
+    new_elo = max(100, round(current + k * (score - expected)))
+    delta = new_elo - current
+    conn.execute("UPDATE users SET puzzle_elo = ? WHERE id = ?", (new_elo, uid))
+    return new_elo, delta
 
 
 def create_puzzles_blueprint():
@@ -80,8 +97,7 @@ def create_puzzles_blueprint():
 
             if uid:
                 sql = f"""
-                    SELECT p.id, p.rules, p.initial_moves, p.rating, p.theme, p.title, p.description,
-                           json_array_length(p.solution_moves) AS solution_length
+                    SELECT p.id, p.rules, p.initial_moves, p.solution_moves, p.rating, p.theme, p.title, p.description
                     FROM puzzles p
                     LEFT JOIN puzzle_attempts pa
                       ON pa.puzzle_id = p.id AND pa.user_id = ? AND pa.solved = 1
@@ -92,8 +108,7 @@ def create_puzzles_blueprint():
                 row = conn.execute(sql, [uid] + params).fetchone()
             else:
                 sql = f"""
-                    SELECT p.id, p.rules, p.initial_moves, p.rating, p.theme, p.title, p.description,
-                           json_array_length(p.solution_moves) AS solution_length
+                    SELECT p.id, p.rules, p.initial_moves, p.solution_moves, p.rating, p.theme, p.title, p.description
                     FROM puzzles p
                     {"WHERE " + " AND ".join(where) if where else ""}
                     ORDER BY RANDOM()
@@ -102,11 +117,9 @@ def create_puzzles_blueprint():
                 row = conn.execute(sql, params).fetchone()
 
             if not row and exclude_id:
-                # Pokud zbyl jen jeden puzzle, vrať ho znovu
                 row = conn.execute(
                     """
-                    SELECT id, rules, initial_moves, rating, theme, title, description,
-                           json_array_length(solution_moves) AS solution_length
+                    SELECT id, rules, initial_moves, solution_moves, rating, theme, title, description
                     FROM puzzles
                     ORDER BY RANDOM()
                     LIMIT 1
@@ -116,15 +129,23 @@ def create_puzzles_blueprint():
             if not row:
                 return jsonify({"error": "No puzzles available"}), 404
 
+            sol = json.loads(row["solution_moves"] or "[]")
+            user_puzzle_elo = 1200
+            if uid:
+                u = conn.execute("SELECT puzzle_elo FROM users WHERE id = ?", (uid,)).fetchone()
+                if u and u["puzzle_elo"] is not None:
+                    user_puzzle_elo = int(u["puzzle_elo"])
+
             return jsonify({
                 "id": row["id"],
                 "rules": row["rules"],
-                "initialMoves": json.loads(row["initial_moves"]),
+                "initialMoves": json.loads(row["initial_moves"] or "[]"),
                 "rating": row["rating"],
                 "theme": row["theme"],
                 "title": row["title"],
                 "description": row["description"],
-                "solutionLength": row["solution_length"] or 1,
+                "solutionLength": len(sol) or 1,
+                "userPuzzleElo": user_puzzle_elo,
             })
 
     @bp.route("/api/puzzles/<int:puzzle_id>/hint", methods=["GET"])
@@ -137,7 +158,7 @@ def create_puzzles_blueprint():
             ).fetchone()
             if not row:
                 return jsonify({"error": "Puzzle not found"}), 404
-            sol = json.loads(row["solution_moves"])
+            sol = json.loads(row["solution_moves"] or "[]")
             if 0 <= step < len(sol):
                 mv = sol[step]
                 return jsonify({"fromSquare": mv.split("-")[0]})
@@ -152,13 +173,14 @@ def create_puzzles_blueprint():
 
         with get_db() as conn:
             row = conn.execute(
-                "SELECT solution_moves FROM puzzles WHERE id = ?",
+                "SELECT solution_moves, rating FROM puzzles WHERE id = ?",
                 (puzzle_id,),
             ).fetchone()
             if not row:
                 return jsonify({"error": "Puzzle not found"}), 404
 
-            sol = json.loads(row["solution_moves"])
+            sol = json.loads(row["solution_moves"] or "[]")
+            p_rating = int(row["rating"] or 1200)
             if step < 0 or step >= len(sol):
                 return jsonify({"status": "solved"})
 
@@ -170,8 +192,13 @@ def create_puzzles_blueprint():
                         "INSERT INTO puzzle_attempts (user_id, puzzle_id, solved, attempts) VALUES (?, ?, 1, 1)",
                         (uid, puzzle_id),
                     )
+                    new_elo, delta = _update_puzzle_elo(conn, uid, p_rating, True)
                     conn.commit()
-                    return jsonify({"status": "solved"})
+                    return jsonify({
+                        "status": "solved",
+                        "newPuzzleElo": new_elo,
+                        "eloDelta": delta,
+                    })
                 reply = sol[next_step]
                 return jsonify({
                     "status": "continue",
@@ -183,7 +210,12 @@ def create_puzzles_blueprint():
                     "INSERT INTO puzzle_attempts (user_id, puzzle_id, solved, attempts) VALUES (?, ?, 0, 1)",
                     (uid, puzzle_id),
                 )
+                new_elo, delta = _update_puzzle_elo(conn, uid, p_rating, False)
                 conn.commit()
-                return jsonify({"status": "wrong"})
+                return jsonify({
+                    "status": "wrong",
+                    "newPuzzleElo": new_elo,
+                    "eloDelta": delta,
+                })
 
     return bp

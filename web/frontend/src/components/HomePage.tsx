@@ -14,6 +14,7 @@ interface HomeSummary {
   streak: number;
   topVariant: string;
   timeControls: TimeControlElo[];
+  puzzleElo?: number;
 }
 
 interface Props {
@@ -256,26 +257,6 @@ export function HomePage({
             <span style={{ fontSize: 12, color: "#a8a29e" }}>{a.subtitle}</span>
           </button>
         ))}
-        {onOpenPuzzles && (
-          <button
-            type="button"
-            onClick={onOpenPuzzles}
-            style={{
-              ...CARD_STYLE,
-              flex: "1 0 155px",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "flex-start",
-              gap: 6,
-              cursor: "pointer",
-              textAlign: "left",
-            }}
-          >
-            <span style={{ fontSize: 20 }}>🧩</span>
-            <span style={{ fontSize: 15, fontWeight: 600, color: "#f5f5f4" }}>Puzzles</span>
-            <span style={{ fontSize: 12, color: "#a8a29e" }}>Sharpen tactics</span>
-          </button>
-        )}
       </div>
 
       {/* 3. řada: ELO pro timecontroly u nejhranější varianty */}
@@ -302,6 +283,49 @@ export function HomePage({
               </span>
             </div>
           ))}
+        </div>
+      </div>
+
+      {/* Řada Puzzles + Puzzle Rating nad Friends */}
+      <div>
+        <div style={{ fontSize: 12, color: "#a8a29e", marginBottom: 8, paddingLeft: 2 }}>
+          Puzzles
+        </div>
+        <div className="home-scroll-row" style={ROW_STYLE}>
+          <button
+            type="button"
+            onClick={() => onOpenPuzzles?.()}
+            style={{
+              ...CARD_STYLE,
+              flex: "1 0 155px",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "flex-start",
+              gap: 6,
+              cursor: "pointer",
+              textAlign: "left",
+            }}
+          >
+            <span style={{ fontSize: 20 }}>🧩</span>
+            <span style={{ fontSize: 15, fontWeight: 600, color: "#f5f5f4" }}>Puzzles</span>
+            <span style={{ fontSize: 12, color: "#a8a29e" }}>Sharpen tactics</span>
+          </button>
+
+          <div
+            style={{
+              ...CARD_STYLE,
+              flex: "1 0 140px",
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "center",
+              gap: 4,
+            }}
+          >
+            <span style={{ fontSize: 12, color: "#a8a29e" }}>Puzzle Rating</span>
+            <span style={{ fontSize: 22, fontWeight: 700, color: "#a3e635" }}>
+              {summary?.puzzleElo ?? 1200}
+            </span>
+          </div>
         </div>
       </div>
 

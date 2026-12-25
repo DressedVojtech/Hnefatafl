@@ -451,7 +451,7 @@ def create_auth_blueprint(
         conn = get_db()
         try:
             user_row = conn.execute(
-                "SELECT id, username, elo, wins, losses, draws, avatar_url FROM users WHERE id = ?",
+                "SELECT * FROM users WHERE id = ?",
                 (uid,),
             ).fetchone()
             if not user_row:
@@ -528,6 +528,7 @@ def create_auth_blueprint(
                 "streak": streak,
                 "topVariant": top_variant,
                 "timeControls": time_controls,
+                "puzzleElo": int(user_row["puzzle_elo"]) if "puzzle_elo" in user_row.keys() else 1200,
             })
         finally:
             conn.close()

@@ -426,3 +426,11 @@ def ensure_puzzles_tables():
             """
         )
         conn.commit()
+
+
+def ensure_puzzle_elo_column():
+    with get_db() as conn:
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+        if "puzzle_elo" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN puzzle_elo INTEGER NOT NULL DEFAULT 1200")
+            conn.commit()
