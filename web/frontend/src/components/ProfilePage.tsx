@@ -328,7 +328,8 @@ export function ProfilePage({ user, targetUsername, activeTab, onBack, onOpenAut
             ))}
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 12, marginBottom: 20 }}>
+          <style>{`.profile-ratings-scroll::-webkit-scrollbar { display: none; }`}</style>
+          <div className="profile-ratings-scroll" style={{ display: "flex", gap: 12, marginBottom: 20, overflowX: "auto", WebkitOverflowScrolling: "touch", scrollbarWidth: "none", msOverflowStyle: "none", paddingBottom: 2 }}>
             {TC_LABELS.map((tc) => {
               const r = isGuest && guestRatings ? guestRatings[tc.key] : (displayedUser?.ratings?.[tc.key] ?? { elo: 1200, wins: 0, draws: 0, losses: 0 });
               const active = selectedTc === tc.key;
